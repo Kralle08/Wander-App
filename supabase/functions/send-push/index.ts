@@ -56,7 +56,25 @@ Deno.serve(async (req) => {
     sent.push({ riddle: r.nr, n });
   }
 
-  // Auflösung (mittwochs oder vorzeitig per „Jetzt auflösen“)
+  // Erinnerung 1 Stunde vor Ablauf – nur an Mitfahrer (Ja/Vielleicht), die noch nicht getippt haben
+  const inOneHour = new Date(now.getTime() + 3600e3).toISOString();
+  const { data: closing } = await db.from('riddles').select('id,nr,resolve_at').gt('resolve_at', now.toISOString()).lte('resolve_at', inOneHour).lte('publish_at', now.toISOString());
+  for (const r of closing || []) {
+    if (!(await claim('remind', r.id))) continue;
+    const { data: tour } = await db.from('tours').select('id').order('year', { ascending: false }).limit(1).single();
+    const { data: rs } = await db.from('rsvps').select('member_id,status').eq('tour_id', tour?.id).in('status', ['ja', 'vielleicht']);
+    const { data: mem } = await db.from('members').select('id,is_guest,is_quizmaster');
+    const { data: ans } = await db.from('riddle_answers').select('member_id').eq('riddle_id', r.id);
+    const crew = new Set((rs || []).map((x) => x.member_id));
+    const done = new Set((ans || []).map((x) => x.member_id));
+    const targets = (mem || []).filter((m) => crew.has(m.id) && !m.is_guest && !m.is_quizmaster && !done.has(m.id)).map((m) => m.id);
+    let n = 0;
+    for (const id of targets) n += await sendAll({ title: `Noch 1 Stunde · Etappe ${r.nr}`, body: 'Um 20 Uhr löse ich auf – und du hast noch nicht getippt. Schnell rein!', url: './', tag: 'remind-' + r.id }, id);
+    await db.from('push_log').update({ recipients: n }).eq('kind', 'remind').eq('ref_id', r.id);
+    sent.push({ remind: r.nr, n });
+  }
+
+  // Auflösung (dienstags oder vorzeitig per „Jetzt auflösen“)
   const { data: solved } = await db.from('riddles').select('id,nr,resolve_at').lte('resolve_at', now.toISOString()).gte('resolve_at', since);
   for (const r of solved || []) {
     if (!(await claim('solve', r.id))) continue;
