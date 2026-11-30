@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 51;
+const APP_VERSION = 52;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -653,7 +653,7 @@ function viewRiddleCard(cr, lr, first) {
       <div class="riddle-top"><span class="label">Der Rätselsteig · ${isFirst ? S.riddles.length + ' Etappen bis Mallorca' : 'Etappe ' + nextR.nr + ' von ' + S.riddles.length}</span></div>
       <p class="rq" style="font-size:20px">${isFirst ? 'Die erste Etappe startet in' : 'Die nächste Etappe startet in'}</p>
       <div class="count4 rcount" id="riddleStart" data-target="${esc(nextR.publish_at)}">${countHtml(nextR.publish_at)}</div>
-      <p class="rsmall">${isFirst ? `Ab ${fmtDateTime(first.publish_at)} alle 14 Tage ein neues Rätsel, jeweils sonntags um 20 Uhr. Ihr habt 2 Tage Zeit, Dienstag um 20 Uhr wird aufgelöst. Wer am Ende vorne liegt, sucht sich auf Mallorca als Erster sein Zimmer aus.` : `Am ${fmtDateTime(nextR.publish_at)} geht es weiter. Ihr habt dann wieder 3 Tage Zeit.`}</p>`;
+      <p class="rsmall">${isFirst ? `Ab ${fmtDateTime(first.publish_at)} alle 14 Tage ein neues Rätsel, jeweils sonntags um 20 Uhr. Ihr habt 2 Tage Zeit, Dienstag um 20 Uhr wird aufgelöst. Wer am Ende vorne liegt, sucht sich auf Mallorca als Erster sein Zimmer aus.` : `Am ${fmtDateTime(nextR.publish_at)} geht es weiter. Ihr habt dann wieder 2 Tage Zeit.`}</p>`;
   } else {
     html += `<p class="rbrand">Wer weiß denn sowas?</p><span class="label">Der Rätselsteig</span><p class="rq">Alle 20 Etappen sind geschafft.</p>`;
   }
@@ -801,6 +801,7 @@ function viewQuiz() {
   return `
     <div class="card dark"><span class="label">Wer weiß denn sowas? · Der Rätselsteig</span>
       <p class="title">${resolved ? `Stand nach Etappe ${resolved} von ${S.riddles.length || 20}` : 'Noch keine Etappe aufgelöst'}</p>
+      ${(() => { const cr = currentRiddle(); return cr ? `<div class="rmeta"><span>Auflösung Etappe ${cr.nr} in</span><b id="riddleCount" data-target="${esc(cr.resolve_at)}">${shortCount(cr.resolve_at)}</b></div>` : ''; })()}
       <p class="muted">Wird nach jeder Auflösung alle 14 Tage aktualisiert. Platz 1 hat auf Mallorca das erste Zimmerwahlrecht, Platz 1–3 bekommen einen Bonus in der Jubiläums-Olympiade.</p>
     </div>
     <div class="card"><div class="list">${rows || '<p class="muted">Noch keine Punkte.</p>'}</div></div>
