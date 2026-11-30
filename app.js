@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 52;
+const APP_VERSION = 53;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -147,6 +147,7 @@ function endPreview() {
 async function loadRiddleExtras() {
   const cr = currentRiddle(), lr = lastResolvedRiddle();
   S.riddleCount = cr ? await q(sb.rpc('riddle_answer_count', { rid: cr.id })) : 0;
+  S.tipped = cr ? new Set(((await q(sb.rpc('riddle_tipped', { rid: cr.id }))) || []).map((x) => (typeof x === 'string' ? x : x.riddle_tipped))) : new Set();
   S.lastRight = []; S.lastAll = []; S.freeAnswers = [];
   if (cr && cr.kind === 'frei' && isAdmin()) {
     S.freeAnswers = (await q(sb.from('riddle_answers').select('*').eq('riddle_id', cr.id))).filter((a) => a.text_value);
@@ -793,15 +794,18 @@ function viewArchiv() {
 
 function viewQuiz() {
   const resolved = S.riddles.filter((r) => new Date(r.resolve_at).getTime() <= now()).length;
+  const cr = currentRiddle();
   let lastPts = null, lastRank = 0;
   const rows = S.leaderboard.map((r, i) => {
     const rank = r.points === lastPts ? lastRank : i + 1; lastPts = r.points; lastRank = rank;
-    return `<div class="row"><span class="rank">${rank}</span><div class="grow"><b>${esc(r.nickname)}</b><span class="muted small">${rank === 1 && resolved ? 'Aktuell Rätselkönig · erstes Zimmerwahlrecht' : r.answered + ' beantwortet'}</span></div><span class="pts">${r.points}</span></div>`;
+    const tip = cr ? (S.tipped?.has(r.member_id) ? `<span class="tipok">✓ Etappe ${cr.nr} getippt</span>` : `<span class="tipopen">Etappe ${cr.nr} noch offen</span>`) : '';
+    const n = r.answered + (cr && S.tipped?.has(r.member_id) ? 1 : 0);
+    return `<div class="row"><span class="rank">${rank}</span><div class="grow"><b>${esc(r.nickname)}</b><span class="muted small">${rank === 1 && resolved ? 'Aktuell Rätselkönig · erstes Zimmerwahlrecht' : n + ' beantwortet'}</span>${tip}</div><span class="pts">${r.points}</span></div>`;
   }).join('');
   return `
     <div class="card dark"><span class="label">Wer weiß denn sowas? · Der Rätselsteig</span>
       <p class="title">${resolved ? `Stand nach Etappe ${resolved} von ${S.riddles.length || 20}` : 'Noch keine Etappe aufgelöst'}</p>
-      ${(() => { const cr = currentRiddle(); return cr ? `<div class="rmeta"><span>Auflösung Etappe ${cr.nr} in</span><b id="riddleCount" data-target="${esc(cr.resolve_at)}">${shortCount(cr.resolve_at)}</b></div>` : ''; })()}
+      ${(() => { return cr ? `<div class="rmeta"><span>Auflösung Etappe ${cr.nr} in</span><b id="riddleCount" data-target="${esc(cr.resolve_at)}">${shortCount(cr.resolve_at)}</b></div>` : ''; })()}
       <p class="muted">Wird nach jeder Auflösung alle 14 Tage aktualisiert. Platz 1 hat auf Mallorca das erste Zimmerwahlrecht, Platz 1–3 bekommen einen Bonus in der Jubiläums-Olympiade.</p>
     </div>
     <div class="card"><div class="list">${rows || '<p class="muted">Noch keine Punkte.</p>'}</div></div>
