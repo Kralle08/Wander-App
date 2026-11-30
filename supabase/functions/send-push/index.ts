@@ -79,7 +79,11 @@ Deno.serve(async (req) => {
   const h25 = new Date(now.getTime() - 25 * 3600e3).toISOString();
   const { data: day1 } = await db.from('riddles').select('id,nr,resolve_at').lte('publish_at', h23).gt('publish_at', h25).gt('resolve_at', now.toISOString());
   for (const r of day1 || []) {
-    await remind('remind1', r, { title: `Gestern verpennt? · Etappe ${r.nr}`, body: 'Ich warte noch auf deinen Tipp. Du hast bis morgen 20 Uhr Zeit.', url: './', tag: 'remind1-' + r.id });
+    const { count: tips } = await db.from('riddle_answers').select('member_id', { count: 'exact', head: true }).eq('riddle_id', r.id);
+    const msg = tips
+      ? { title: 'Die ersten haben schon getippt 👀', body: 'Du noch nicht – wo bleibst du? Zieh schnell nach!' }
+      : { title: 'Rätselkönig werden? 👑', body: `Ohne Tipp keine Krone. Etappe ${r.nr} läuft noch bis morgen 20 Uhr.` };
+    await remind('remind1', r, { ...msg, url: './', tag: 'remind1-' + r.id });
   }
 
   // Erinnerung 1 Stunde vor Ablauf – nur an die, die noch nicht getippt haben
