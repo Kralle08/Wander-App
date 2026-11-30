@@ -60,17 +60,25 @@ Deno.serve(async (req) => {
   const notTipped = async (rid: number) => {
     const { data: tour } = await db.from('tours').select('id').order('year', { ascending: false }).limit(1).single();
     const { data: rs } = await db.from('rsvps').select('member_id,status').eq('tour_id', tour?.id).in('status', ['ja', 'vielleicht']);
-    const { data: mem } = await db.from('members').select('id,is_guest,is_quizmaster');
+    const { data: mem } = await db.from('members').select('id,nickname,is_guest,is_quizmaster');
     const { data: ans } = await db.from('riddle_answers').select('member_id').eq('riddle_id', rid);
     const crew = new Set((rs || []).map((x) => x.member_id));
     const done = new Set((ans || []).map((x) => x.member_id));
-    return (mem || []).filter((m) => crew.has(m.id) && !m.is_guest && !m.is_quizmaster && !done.has(m.id)).map((m) => m.id);
+    return (mem || []).filter((m) => crew.has(m.id) && !m.is_guest && !m.is_quizmaster && !done.has(m.id));
   };
   const remind = async (kind: string, r, payload) => {
     if (!(await claim(kind, r.id))) return;
     let n = 0;
-    for (const id of await notTipped(r.id)) n += await sendAll(payload, id);
+    const targets = await notTipped(r.id);
+    for (const m of targets) n += await sendAll(payload, m.id);
     await db.from('push_log').update({ recipients: n }).eq('kind', kind).eq('ref_id', r.id);
+    // Kopie an den Admin, damit er sieht, dass und an wen die Erinnerung rausging
+    const { data: admins } = await db.from('members').select('id').eq('is_admin', true);
+    const names = targets.map((m) => m.nickname).join(', ');
+    const copy = targets.length
+      ? { title: `Kopie: ${payload.title}`, body: `Ging an ${names}: ${payload.body}` }
+      : { title: `Erinnerung Etappe ${r.nr}`, body: 'Alle haben schon getippt – keine Erinnerung nötig. 💪' };
+    for (const a of admins || []) await sendAll({ ...copy, url: './', tag: 'copy-' + kind + '-' + r.id }, a.id);
     sent.push({ [kind]: r.nr, n });
   };
 
