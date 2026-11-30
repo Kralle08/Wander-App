@@ -56,22 +56,37 @@ Deno.serve(async (req) => {
     sent.push({ riddle: r.nr, n });
   }
 
-  // Erinnerung 1 Stunde vor Ablauf – nur an Mitfahrer (Ja/Vielleicht), die noch nicht getippt haben
-  const inOneHour = new Date(now.getTime() + 3600e3).toISOString();
-  const { data: closing } = await db.from('riddles').select('id,nr,resolve_at').gt('resolve_at', now.toISOString()).lte('resolve_at', inOneHour).lte('publish_at', now.toISOString());
-  for (const r of closing || []) {
-    if (!(await claim('remind', r.id))) continue;
+  // Wer fährt mit (Ja/Vielleicht) und hat beim Rätsel noch nicht getippt?
+  const notTipped = async (rid: number) => {
     const { data: tour } = await db.from('tours').select('id').order('year', { ascending: false }).limit(1).single();
     const { data: rs } = await db.from('rsvps').select('member_id,status').eq('tour_id', tour?.id).in('status', ['ja', 'vielleicht']);
     const { data: mem } = await db.from('members').select('id,is_guest,is_quizmaster');
-    const { data: ans } = await db.from('riddle_answers').select('member_id').eq('riddle_id', r.id);
+    const { data: ans } = await db.from('riddle_answers').select('member_id').eq('riddle_id', rid);
     const crew = new Set((rs || []).map((x) => x.member_id));
     const done = new Set((ans || []).map((x) => x.member_id));
-    const targets = (mem || []).filter((m) => crew.has(m.id) && !m.is_guest && !m.is_quizmaster && !done.has(m.id)).map((m) => m.id);
+    return (mem || []).filter((m) => crew.has(m.id) && !m.is_guest && !m.is_quizmaster && !done.has(m.id)).map((m) => m.id);
+  };
+  const remind = async (kind: string, r, payload) => {
+    if (!(await claim(kind, r.id))) return;
     let n = 0;
-    for (const id of targets) n += await sendAll({ title: `Noch 1 Stunde · Etappe ${r.nr}`, body: 'Um 20 Uhr löse ich auf – und du hast noch nicht getippt. Schnell rein!', url: './', tag: 'remind-' + r.id }, id);
-    await db.from('push_log').update({ recipients: n }).eq('kind', 'remind').eq('ref_id', r.id);
-    sent.push({ remind: r.nr, n });
+    for (const id of await notTipped(r.id)) n += await sendAll(payload, id);
+    await db.from('push_log').update({ recipients: n }).eq('kind', kind).eq('ref_id', r.id);
+    sent.push({ [kind]: r.nr, n });
+  };
+
+  // Erinnerung am Montag um 19 Uhr (23 Stunden nach dem Start) – nur an die, die noch nicht getippt haben
+  const h23 = new Date(now.getTime() - 23 * 3600e3).toISOString();
+  const h25 = new Date(now.getTime() - 25 * 3600e3).toISOString();
+  const { data: day1 } = await db.from('riddles').select('id,nr,resolve_at').lte('publish_at', h23).gt('publish_at', h25).gt('resolve_at', now.toISOString());
+  for (const r of day1 || []) {
+    await remind('remind1', r, { title: `Gestern verpennt? · Etappe ${r.nr}`, body: 'Ich warte noch auf deinen Tipp. Du hast bis morgen 20 Uhr Zeit.', url: './', tag: 'remind1-' + r.id });
+  }
+
+  // Erinnerung 1 Stunde vor Ablauf – nur an die, die noch nicht getippt haben
+  const inOneHour = new Date(now.getTime() + 3600e3).toISOString();
+  const { data: closing } = await db.from('riddles').select('id,nr,resolve_at').gt('resolve_at', now.toISOString()).lte('resolve_at', inOneHour).lte('publish_at', now.toISOString());
+  for (const r of closing || []) {
+    await remind('remind', r, { title: `Noch 1 Stunde · Etappe ${r.nr}`, body: 'Um 20 Uhr löse ich auf – und du hast noch nicht getippt. Schnell rein!', url: './', tag: 'remind-' + r.id });
   }
 
   // Auflösung (dienstags oder vorzeitig per „Jetzt auflösen“)
