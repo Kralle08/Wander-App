@@ -101,6 +101,18 @@ Deno.serve(async (req) => {
     await remind('remind', r, { title: `Noch 1 Stunde · Etappe ${r.nr}`, body: 'Um 20 Uhr löse ich auf – und du hast noch nicht getippt. Schnell rein!', url: './', tag: 'remind-' + r.id });
   }
 
+  // Meldung an den Admin, sobald alle Mitfahrer beim laufenden Rätsel getippt haben (einmal pro Rätsel)
+  const { data: open } = await db.from('riddles').select('id,nr').lte('publish_at', now.toISOString()).gt('resolve_at', now.toISOString());
+  for (const r of open || []) {
+    if ((await notTipped(r.id)).length) continue;
+    const { count: tips } = await db.from('riddle_answers').select('member_id', { count: 'exact', head: true }).eq('riddle_id', r.id);
+    if (!tips || !(await claim('alltipped', r.id))) continue;
+    const { data: admins } = await db.from('members').select('id').eq('is_admin', true);
+    let n = 0;
+    for (const a of admins || []) n += await sendAll({ title: `🎉 Alle haben getippt · Etappe ${r.nr}`, body: 'Die Crew ist komplett. Jetzt heißt es warten auf die Auflösung.', url: './', tag: 'alltipped-' + r.id }, a.id);
+    sent.push({ alltipped: r.nr, n });
+  }
+
   // Auflösung (dienstags oder vorzeitig per „Jetzt auflösen“)
   const { data: solved } = await db.from('riddles').select('id,nr,resolve_at').lte('resolve_at', now.toISOString()).gte('resolve_at', since);
   for (const r of solved || []) {
