@@ -303,3 +303,10 @@ h1, h2, h3 { font-family: Archivo, sans-serif; font-weight: 900; margin: 0; line
 .tipopen { color: #C2410C; }
 
 .crowns { display: flex; gap: 4px; flex-shrink: 0; }
+
+.rgrade { display: flex; flex-direction: column; gap: 8px; }
+.rgrade div { display: flex; flex-direction: column; gap: 1px; }
+.rgrade span { font-size: 12px; font-weight: 700; color: var(--muted, #6B7468); text-transform: uppercase; letter-spacing: .04em; }
+.rgrade b { font-size: 16px; }
+.rme { margin: 0; font-size: 15px; font-weight: 800; }
+.rme.ok { color: var(--ok); } .rme.no { color: var(--accent-dark); }

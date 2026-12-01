@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 55;
+const APP_VERSION = 56;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -667,15 +667,28 @@ function viewRiddleCard(cr, lr, first) {
     const mineLast = S.myAnswers[lr.id];
     const iHalf = isFree && mineLast && (sol.half_ids || []).includes(S.me.id);
     const iWasRight = mineLast && (isFree ? (sol.winner_ids || []).includes(S.me.id) : lr.kind === 'schaetzen' ? S.lastRight.some((x) => x.startsWith(S.me.nickname + ' ')) : mineLast.option_index === sol.correct_option);
+    if (isFree) {
+      const names = (ids) => S.lastAll.filter((a) => ids.includes(a.member_id)).map((a) => nick(a.member_id)).join(', ');
+      const full = names(sol.winner_ids || []), half = names(sol.half_ids || []);
+      const mineLine = mineLast && !meQuiz ? `<p class="rme ${iWasRight || iHalf ? 'ok' : 'no'}">${iWasRight ? `👑 Volltreffer – ${lr.points} Punkte für dich. Stark!` : iHalf ? `👍 Guter Ansatz – ${halfPts(lr)} Punkt für dich. Da war noch mehr drin!` : 'Diesmal leider leer ausgegangen.'}</p>` : '';
+      html += `<div class="rsolve"><span class="label" style="color:var(--accent)">Auflösung Etappe ${lr.nr}</span>
+        ${mineLine}
+        <div class="rgrade"><div><span>👑 Volltreffer · ${lr.points} P.</span><b>${full ? esc(full) : 'keiner'}</b></div>
+        ${half ? `<div><span>👍 Guter Ansatz · ${halfPts(lr)} P.</span><b>${esc(half)}</b></div>` : ''}</div>
+        ${sol.explanation ? `<details class="rall"><summary>Lösung & Wertung lesen</summary><p class="small" style="margin:8px 0 0">${esc(sol.explanation)}</p></details>` : ''}
+        ${S.lastAll.length ? `<details class="rall"><summary>Alle ${S.lastAll.length} Antworten lesen</summary>${freeAnswerList(lr, S.lastAll, isAdmin())}</details>` : ''}
+        ${recapHtml(lr) ? `<details class="rall"><summary>Rückblick nach Etappe ${lr.nr}</summary>${recapHtml(lr)}</details>` : ''}</div>`;
+    } else {
     html += `<div class="rsolve"><span class="label" style="color:var(--accent)">Auflösung Etappe ${lr.nr}</span>
-      <p style="margin:0;font-weight:800;font-size:17px">${esc(right)}</p>
-      <p class="muted small" style="margin:0">${esc(sol.explanation || '')}</p>
-      ${isFree ? `<p style="margin:0;font-size:14px"><b>👑 Volltreffer · ${lr.points} Punkte:</b> ${S.lastRight.length ? esc(S.lastRight.join(' · ')) : 'diesmal keiner.'}</p>
-        ${S.lastHalf.length ? `<p style="margin:0;font-size:14px"><b>👍 Guter Ansatz, Luft nach oben · ${halfPts(lr)} Punkt${halfPts(lr) === 1 ? '' : 'e'}:</b> ${esc(S.lastHalf.join(' · '))}</p>` : ''}
-        ${S.lastAll.length ? `<details class="rall"><summary>Alle ${S.lastAll.length} Antworten lesen</summary>${freeAnswerList(lr, S.lastAll, isAdmin())}</details>` : ''}`
-      : `<p style="margin:0;font-size:14px"><b>${lr.kind === 'schaetzen' ? 'Am nächsten dran' : 'Richtig lagen'}:</b> ${S.lastRight.length ? esc(S.lastRight.join(', ')) : 'niemand. Peinlich.'}</p>`}
-      ${mineLast && !meQuiz ? `<p style="margin:0;font-size:14px;font-weight:700;color:${iWasRight || iHalf ? 'var(--ok)' : 'var(--accent-dark)'}">${isFree ? (iWasRight ? `👑 Volltreffer – ${lr.points} Punkte für dich. Stark!` : iHalf ? `👍 Guter Ansatz – ${halfPts(lr)} Punkt für dich. Da war noch mehr drin!` : 'Diesmal leider leer ausgegangen.') : (iWasRight ? 'Du auch. Stark!' : 'Du leider nicht.')}</p>` : ''}
-      ${recapHtml(lr)}</div>`;
+        <p style="margin:0;font-weight:800;font-size:17px">${esc(right)}</p>
+        <p class="muted small" style="margin:0">${esc(sol.explanation || '')}</p>
+        ${isFree ? `<p style="margin:0;font-size:14px"><b>👑 Volltreffer · ${lr.points} Punkte:</b> ${S.lastRight.length ? esc(S.lastRight.join(' · ')) : 'diesmal keiner.'}</p>
+          ${S.lastHalf.length ? `<p style="margin:0;font-size:14px"><b>👍 Guter Ansatz, Luft nach oben · ${halfPts(lr)} Punkt${halfPts(lr) === 1 ? '' : 'e'}:</b> ${esc(S.lastHalf.join(' · '))}</p>` : ''}
+          ${S.lastAll.length ? `<details class="rall"><summary>Alle ${S.lastAll.length} Antworten lesen</summary>${freeAnswerList(lr, S.lastAll, isAdmin())}</details>` : ''}`
+        : `<p style="margin:0;font-size:14px"><b>${lr.kind === 'schaetzen' ? 'Am nächsten dran' : 'Richtig lagen'}:</b> ${S.lastRight.length ? esc(S.lastRight.join(', ')) : 'niemand. Peinlich.'}</p>`}
+        ${mineLast && !meQuiz ? `<p style="margin:0;font-size:14px;font-weight:700;color:${iWasRight || iHalf ? 'var(--ok)' : 'var(--accent-dark)'}">${isFree ? (iWasRight ? `👑 Volltreffer – ${lr.points} Punkte für dich. Stark!` : iHalf ? `👍 Guter Ansatz – ${halfPts(lr)} Punkt für dich. Da war noch mehr drin!` : 'Diesmal leider leer ausgegangen.') : (iWasRight ? 'Du auch. Stark!' : 'Du leider nicht.')}</p>` : ''}
+        ${recapHtml(lr)}</div>`;
+    }
   }
   html += `<button class="btn ghost rlink" data-action="goQuizRank">Zur Rätsel-Rangliste</button></div>`;
   return html;
