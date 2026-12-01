@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 54;
+const APP_VERSION = 55;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -805,8 +805,10 @@ function viewQuiz() {
   const rows = S.leaderboard.map((r, i) => {
     const rank = r.points === lastPts ? lastRank : i + 1; lastPts = r.points; lastRank = rank;
     const tip = cr ? (S.tipped?.has(r.member_id) ? `<span class="tipok">✓ Etappe ${cr.nr} getippt</span>` : `<span class="tipopen">Etappe ${cr.nr} noch offen</span>`) : '';
-    const n = r.answered + (cr && S.tipped?.has(r.member_id) ? 1 : 0);
-    return `<div class="row"><span class="rank">${rank}</span><div class="grow"><b>${esc(r.nickname)}</b><span class="muted small">${rank === 1 && resolved ? 'Aktuell Rätselkönig · erstes Zimmerwahlrecht' : n + ' beantwortet'}</span>${tip}</div><span class="pts">${r.points}</span></div>`;
+    const part = resolved ? `${r.answered} von ${resolved} Etappe${resolved === 1 ? '' : 'n'} getippt` : '';
+    const king = rank === 1 && resolved && r.points > 0;
+    const sub = [king ? '👑 Rätselkönig · erstes Zimmerwahlrecht' : '', part].filter(Boolean).join(' · ');
+    return `<div class="row"><span class="rank">${rank}</span><div class="grow"><b>${esc(r.nickname)}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}${tip}</div><span class="pts">${r.points}</span></div>`;
   }).join('');
   return `
     <div class="card dark"><span class="label">Wer weiß denn sowas? · Der Rätselsteig</span>
