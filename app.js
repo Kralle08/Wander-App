@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 53;
+const APP_VERSION = 54;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -148,7 +148,7 @@ async function loadRiddleExtras() {
   const cr = currentRiddle(), lr = lastResolvedRiddle();
   S.riddleCount = cr ? await q(sb.rpc('riddle_answer_count', { rid: cr.id })) : 0;
   S.tipped = cr ? new Set(((await q(sb.rpc('riddle_tipped', { rid: cr.id }))) || []).map((x) => (typeof x === 'string' ? x : x.riddle_tipped))) : new Set();
-  S.lastRight = []; S.lastAll = []; S.freeAnswers = [];
+  S.lastRight = []; S.lastHalf = []; S.lastAll = []; S.freeAnswers = [];
   if (cr && cr.kind === 'frei' && isAdmin()) {
     S.freeAnswers = (await q(sb.from('riddle_answers').select('*').eq('riddle_id', cr.id))).filter((a) => a.text_value);
   }
@@ -156,9 +156,10 @@ async function loadRiddleExtras() {
     const sol = S.solutions[lr.id];
     const ans = await q(sb.from('riddle_answers').select('*').eq('riddle_id', lr.id));
     if (lr.kind === 'frei') {
-      const wins = sol.winner_ids || [];
+      const wins = sol.winner_ids || [], halves = sol.half_ids || [];
       S.lastAll = ans.filter((a) => a.text_value);
       S.lastRight = S.lastAll.filter((a) => wins.includes(a.member_id)).map((a) => `${nick(a.member_id)}: „${a.text_value}“`);
+      S.lastHalf = S.lastAll.filter((a) => halves.includes(a.member_id)).map((a) => `${nick(a.member_id)}: „${a.text_value}“`);
     } else if (lr.kind === 'schaetzen') {
       const withVal = ans.filter((a) => a.numeric_value !== null);
       const best = Math.min(...withVal.map((a) => Math.abs(a.numeric_value - sol.numeric_answer)));
@@ -619,7 +620,7 @@ function viewRiddleCard(cr, lr, first) {
       <span class="rchip">${cr.kind === 'schaetzen' ? 'Schätzfrage · ' + cr.points + ' Punkte' : cr.kind === 'frei' ? 'Freie Antwort · ' + cr.points + ' Punkte' : cr.kind === 'mallorca' ? 'Mallorca' : 'Aus dem Archiv'}</span></div>
       <p class="rq">${esc(cr.question)}</p>`;
     if (meQuiz && cr.kind === 'frei') {
-      html += `<div class="rstamp">Du bist Rätselmeister und kürst die beste Antwort. Tippe auf 👑, um jemanden zu küren (auch mehrere möglich).</div>
+      html += `<div class="rstamp">Du bist Rätselmeister und bewertest die Antworten: 👑 Volltreffer = ${cr.points} Punkte, 👍 guter Ansatz = ${halfPts(cr)} Punkt${halfPts(cr) === 1 ? '' : 'e'}. Nochmal tippen nimmt es zurück.</div>
         ${freeAnswerList(cr, S.freeAnswers, true)}`;
     } else if (meQuiz) {
       const sol = S.solutions[cr.id];
@@ -642,7 +643,7 @@ function viewRiddleCard(cr, lr, first) {
       <p class="rsmall">${S.riddleCount} von ${players} haben getippt${!meQuiz && !mine ? ' · du fehlst noch!' : ''}${myRank && !meQuiz ? ` · Du bist aktuell auf Platz ${myRank}` : ''}</p>`;
     if (isAdmin()) {
       const all = players > 0 && S.riddleCount >= players;
-      const needCrown = cr.kind === 'frei' && !(S.solutions[cr.id]?.winner_ids || []).length;
+      const needCrown = cr.kind === 'frei' && !(S.solutions[cr.id]?.winner_ids || []).length && !(S.solutions[cr.id]?.half_ids || []).length;
       html += all
         ? `<div class="rstamp">🎉 Alle haben getippt.${needCrown ? ' Erst küren, dann auflösen.' : ''}</div>
            <button class="btn light" data-action="resolveNow" data-riddle="${cr.id}" ${needCrown ? 'disabled' : ''}>Jetzt auflösen</button>`
@@ -664,14 +665,16 @@ function viewRiddleCard(cr, lr, first) {
     const isFree = lr.kind === 'frei';
     const right = isFree ? 'Die Auflösung' : lr.kind === 'schaetzen' ? Number(sol.numeric_answer).toLocaleString('de-DE') : (lr.options || [])[sol.correct_option];
     const mineLast = S.myAnswers[lr.id];
+    const iHalf = isFree && mineLast && (sol.half_ids || []).includes(S.me.id);
     const iWasRight = mineLast && (isFree ? (sol.winner_ids || []).includes(S.me.id) : lr.kind === 'schaetzen' ? S.lastRight.some((x) => x.startsWith(S.me.nickname + ' ')) : mineLast.option_index === sol.correct_option);
     html += `<div class="rsolve"><span class="label" style="color:var(--accent)">Auflösung Etappe ${lr.nr}</span>
       <p style="margin:0;font-weight:800;font-size:17px">${esc(right)}</p>
       <p class="muted small" style="margin:0">${esc(sol.explanation || '')}</p>
-      ${isFree ? `<p style="margin:0;font-size:14px"><b>👑 Gekürt:</b> ${S.lastRight.length ? esc(S.lastRight.join(' · ')) : 'Ich küre noch.'}</p>
+      ${isFree ? `<p style="margin:0;font-size:14px"><b>👑 Volltreffer · ${lr.points} Punkte:</b> ${S.lastRight.length ? esc(S.lastRight.join(' · ')) : 'diesmal keiner.'}</p>
+        ${S.lastHalf.length ? `<p style="margin:0;font-size:14px"><b>👍 Guter Ansatz, Luft nach oben · ${halfPts(lr)} Punkt${halfPts(lr) === 1 ? '' : 'e'}:</b> ${esc(S.lastHalf.join(' · '))}</p>` : ''}
         ${S.lastAll.length ? `<details class="rall"><summary>Alle ${S.lastAll.length} Antworten lesen</summary>${freeAnswerList(lr, S.lastAll, isAdmin())}</details>` : ''}`
       : `<p style="margin:0;font-size:14px"><b>${lr.kind === 'schaetzen' ? 'Am nächsten dran' : 'Richtig lagen'}:</b> ${S.lastRight.length ? esc(S.lastRight.join(', ')) : 'niemand. Peinlich.'}</p>`}
-      ${mineLast && !meQuiz ? `<p style="margin:0;font-size:14px;font-weight:700;color:${iWasRight ? 'var(--ok)' : 'var(--accent-dark)'}">${isFree ? (iWasRight ? 'Und du bist dabei. Stark!' : 'Diesmal nicht gekürt.') : (iWasRight ? 'Du auch. Stark!' : 'Du leider nicht.')}</p>` : ''}
+      ${mineLast && !meQuiz ? `<p style="margin:0;font-size:14px;font-weight:700;color:${iWasRight || iHalf ? 'var(--ok)' : 'var(--accent-dark)'}">${isFree ? (iWasRight ? `👑 Volltreffer – ${lr.points} Punkte für dich. Stark!` : iHalf ? `👍 Guter Ansatz – ${halfPts(lr)} Punkt für dich. Da war noch mehr drin!` : 'Diesmal leider leer ausgegangen.') : (iWasRight ? 'Du auch. Stark!' : 'Du leider nicht.')}</p>` : ''}
       ${recapHtml(lr)}</div>`;
   }
   html += `<button class="btn ghost rlink" data-action="goQuizRank">Zur Rätsel-Rangliste</button></div>`;
@@ -686,14 +689,17 @@ function confirmTwice(el) {
 }
 
 function freeAnswerList(r, answers, canCrown) {
-  const wins = S.solutions[r.id]?.winner_ids || [];
+  const wins = S.solutions[r.id]?.winner_ids || [], halves = S.solutions[r.id]?.half_ids || [];
   if (!answers.length) return `<p class="rsmall">Noch keine Antworten.</p>`;
   return `<div class="ranswers">${answers.map((a) => {
-    const won = wins.includes(a.member_id);
-    return `<div class="ranswer ${won ? 'won' : ''}"><div><b>${esc(nick(a.member_id))}</b><p>${esc(a.text_value)}</p></div>
-      ${canCrown ? `<button class="crown ${won ? 'on' : ''}" data-action="crown" data-riddle="${r.id}" data-member="${a.member_id}" aria-label="Küren">👑</button>` : won ? '<span class="crown on">👑</span>' : ''}</div>`;
+    const won = wins.includes(a.member_id), half = halves.includes(a.member_id);
+    const btn = (lvl, icon, on, label) => `<button class="crown ${on ? 'on' : ''}" data-action="crown" data-level="${lvl}" data-riddle="${r.id}" data-member="${a.member_id}" aria-label="${label}">${icon}</button>`;
+    return `<div class="ranswer ${won || half ? 'won' : ''}"><div><b>${esc(nick(a.member_id))}</b><p>${esc(a.text_value)}</p></div>
+      ${canCrown ? `<div class="crowns">${btn('full', '👑', won, 'Volltreffer')}${btn('half', '👍', half, 'Guter Ansatz')}</div>` : won ? '<span class="crown on">👑</span>' : half ? '<span class="crown on">👍</span>' : ''}</div>`;
   }).join('')}</div>`;
 }
+
+const halfPts = (r) => Math.max(1, Math.floor((r.points || 2) / 2));
 
 function shortCount(target) {
   const c = splitCountdown(target);
@@ -1265,11 +1271,16 @@ const actions = {
     if (!isAdmin()) return;
     const rid = Number(el.dataset.riddle), mid = el.dataset.member;
     const sol = S.solutions[rid]; if (!sol) return toast('Keine Lösung hinterlegt.');
-    const wins = new Set(sol.winner_ids || []);
-    wins.has(mid) ? wins.delete(mid) : wins.add(mid);
-    const next = [...wins];
-    await q(sb.from('riddle_solutions').update({ winner_ids: next }).eq('riddle_id', rid));
-    sol.winner_ids = next; await loadRiddleExtras(); render(); toast(wins.has(mid) ? 'Gekürt! 👑' : 'Krone zurückgenommen.');
+    const full = el.dataset.level !== 'half';
+    const wins = new Set(sol.winner_ids || []), halves = new Set(sol.half_ids || []);
+    const mine = full ? wins : halves, other = full ? halves : wins;
+    const on = !mine.has(mid);
+    on ? mine.add(mid) : mine.delete(mid);
+    if (on) other.delete(mid);
+    const upd = { winner_ids: [...wins], half_ids: [...halves] };
+    await q(sb.from('riddle_solutions').update(upd).eq('riddle_id', rid));
+    Object.assign(sol, upd); await loadRiddleExtras(); render();
+    toast(on ? (full ? 'Volltreffer! 👑' : 'Guter Ansatz 👍') : 'Zurückgenommen.');
   },
   async saveEstimate(el) {
     const rid = Number(el.dataset.riddle);

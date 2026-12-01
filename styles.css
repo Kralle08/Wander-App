@@ -301,3 +301,5 @@ h1, h2, h3 { font-family: Archivo, sans-serif; font-weight: 900; margin: 0; line
 .tipok, .tipopen { font-size: 12px; font-weight: 700; }
 .tipok { color: #2E7D4F; }
 .tipopen { color: #C2410C; }
+
+.crowns { display: flex; gap: 4px; flex-shrink: 0; }
