@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 57;
+const APP_VERSION = 58;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -662,6 +662,8 @@ function viewRiddleCard(cr, lr, first) {
     html += `<p class="rbrand">Wer weiß denn sowas?</p><span class="label">Der Rätselsteig</span><p class="rq">Alle 20 Etappen sind geschafft.</p>`;
   }
 
+  // Frische Auflösung bleibt 24 Stunden auf der Startseite, danach nur noch im Ranking
+  if (lr && S.solutions[lr.id] && now() - new Date(lr.resolve_at).getTime() < 24 * 3600e3) html += solvedCard(lr, true);
   html += `<button class="btn ghost rlink" data-action="goQuizRank">${lr ? 'Rangliste & Auflösungen' : 'Zur Rätsel-Rangliste'}</button></div>`;
   return html;
 }
@@ -784,7 +786,7 @@ function viewArchiv() {
 }
 
 // Aufgelöstes Rätsel als Archiv-Karte (Ranking-Seite)
-function solvedCard(r) {
+function solvedCard(r, inline = false) {
   const sol = S.solutions[r.id]; if (!sol) return '';
   const ans = (S.doneAnswers || []).filter((a) => a.riddle_id === r.id);
   const mine = ans.find((a) => a.member_id === S.me.id);
@@ -816,8 +818,8 @@ function solvedCard(r) {
     if (mine && !meQuiz) mineLine = `<p class="rme ${hits.includes(mine) ? 'ok' : 'no'}">${hits.includes(mine) ? 'Du lagst richtig.' : 'Du lagst daneben.'}</p>`;
   }
   const texts = r.kind === 'frei' ? ans.filter((a) => a.text_value) : [];
-  return `<div class="card rarch"><span class="label" style="color:var(--accent)">Etappe ${r.nr} · ${fmtDate(r.resolve_at)}</span>
-    <p class="rarq">${esc(r.question || '')}</p>
+  return `<div class="${inline ? 'rsolve' : 'card rarch'}"><span class="label" style="color:var(--accent)">${inline ? `Auflösung Etappe ${r.nr}` : `Etappe ${r.nr} · ${fmtDate(r.resolve_at)}`}</span>
+    ${inline ? '' : `<p class="rarq">${esc(r.question || '')}</p>`}
     ${mineLine}<div class="rgrade">${grade}</div>
     ${sol.explanation ? `<details class="rall"><summary>Lösung & Wertung lesen</summary><p class="small" style="margin:8px 0 0">${esc(sol.explanation)}</p></details>` : ''}
     ${texts.length ? `<details class="rall"><summary>Alle ${texts.length} Antworten lesen</summary>${freeAnswerList(r, texts, isAdmin())}</details>` : ''}
