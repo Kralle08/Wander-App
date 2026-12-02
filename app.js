@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 58;
+const APP_VERSION = 59;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -969,7 +969,7 @@ function pollCard(p, inOverlay = false) {
   const missing = voters().filter((m) => !people.has(m.id)).map((m) => m.nickname);
   return `<div class="card poll">
     <span class="label">${open ? 'Abstimmung' : 'Abstimmung · beendet'}</span>
-    <p class="title">${esc(p.question)}</p>
+    <p class="title" style="white-space:pre-line">${esc(p.question)}</p>
     <p class="muted small">${p.multi ? 'Mehrere Antworten möglich' : 'Eine Antwort'}${p.closes_at ? ` · ${open ? 'läuft bis' : 'endete am'} ${fmtDateTime(p.closes_at)}` : ''}</p>
     <div class="popts">
       ${opts.map((o) => {
@@ -978,7 +978,7 @@ function pollCard(p, inOverlay = false) {
         const lead = !open && vs.length === max && vs.length > 0;
         return `<button class="popt ${mine.has(o.id) ? 'on' : ''} ${lead ? 'lead' : ''}" ${open ? `data-action="vote" data-poll="${p.id}" data-option="${o.id}"` : 'disabled'}>
           <span class="pbar" style="width:${pct}%"></span>
-          <span class="prow"><span class="pchk">${mine.has(o.id) ? '✓' : ''}</span><span class="ptext">${esc(o.label)}</span><b>${vs.length}</b></span>
+          <span class="prow"><span class="pchk">${mine.has(o.id) ? '✓' : ''}</span><span class="ptext">${pollLabel(o.label)}</span><b>${vs.length}</b></span>
           ${vs.length ? `<span class="pwho">${vs.map((v) => esc(nick(v.member_id))).join(', ')}</span>` : ''}
         </button>`;
       }).join('')}
@@ -988,6 +988,12 @@ function pollCard(p, inOverlay = false) {
       ${open ? `<button class="btn ghost" data-action="pollClose" data-poll="${p.id}">Beenden</button>` : ''}
       <button class="btn ghost" data-action="pollDel" data-poll="${p.id}">Löschen</button></div>` : ''}
   </div>`;
+}
+
+// Antwort: erste Zeile fett, weitere Zeilen (Vor-/Nachteile) klein darunter
+function pollLabel(t) {
+  const [head, ...rest] = String(t || '').split('\n');
+  return rest.length ? `<b class="phead">${esc(head)}</b><span class="pmore">${esc(rest.join('\n'))}</span>` : esc(head);
 }
 
 function viewPolls() {
