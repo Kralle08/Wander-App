@@ -310,3 +310,7 @@ h1, h2, h3 { font-family: Archivo, sans-serif; font-weight: 900; margin: 0; line
 .rgrade b { font-size: 16px; }
 .rme { margin: 0; font-size: 15px; font-weight: 800; }
 .rme.ok { color: var(--ok); } .rme.no { color: var(--accent-dark); }
+
+.secth { font-family: Archivo, sans-serif; font-weight: 900; font-size: 20px; margin: 18px 4px 8px; }
+.rarch { display: flex; flex-direction: column; gap: 10px; }
+.rarq { margin: 0; font-weight: 800; font-size: 16px; line-height: 1.3; }

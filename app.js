@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 56;
+const APP_VERSION = 57;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -152,6 +152,8 @@ async function loadRiddleExtras() {
   if (cr && cr.kind === 'frei' && isAdmin()) {
     S.freeAnswers = (await q(sb.from('riddle_answers').select('*').eq('riddle_id', cr.id))).filter((a) => a.text_value);
   }
+  const doneIds = S.riddles.filter((r) => new Date(r.resolve_at).getTime() <= now() && S.solutions[r.id]).map((r) => r.id);
+  S.doneAnswers = doneIds.length ? (await q(sb.from('riddle_answers').select('*').in('riddle_id', doneIds))) || [] : [];
   if (lr && S.solutions[lr.id]) {
     const sol = S.solutions[lr.id];
     const ans = await q(sb.from('riddle_answers').select('*').eq('riddle_id', lr.id));
@@ -660,37 +662,7 @@ function viewRiddleCard(cr, lr, first) {
     html += `<p class="rbrand">Wer weiß denn sowas?</p><span class="label">Der Rätselsteig</span><p class="rq">Alle 20 Etappen sind geschafft.</p>`;
   }
 
-  if (lr && S.solutions[lr.id]) {
-    const sol = S.solutions[lr.id];
-    const isFree = lr.kind === 'frei';
-    const right = isFree ? 'Die Auflösung' : lr.kind === 'schaetzen' ? Number(sol.numeric_answer).toLocaleString('de-DE') : (lr.options || [])[sol.correct_option];
-    const mineLast = S.myAnswers[lr.id];
-    const iHalf = isFree && mineLast && (sol.half_ids || []).includes(S.me.id);
-    const iWasRight = mineLast && (isFree ? (sol.winner_ids || []).includes(S.me.id) : lr.kind === 'schaetzen' ? S.lastRight.some((x) => x.startsWith(S.me.nickname + ' ')) : mineLast.option_index === sol.correct_option);
-    if (isFree) {
-      const names = (ids) => S.lastAll.filter((a) => ids.includes(a.member_id)).map((a) => nick(a.member_id)).join(', ');
-      const full = names(sol.winner_ids || []), half = names(sol.half_ids || []);
-      const mineLine = mineLast && !meQuiz ? `<p class="rme ${iWasRight || iHalf ? 'ok' : 'no'}">${iWasRight ? `👑 Volltreffer – ${lr.points} Punkte für dich. Stark!` : iHalf ? `👍 Guter Ansatz – ${halfPts(lr)} Punkt für dich. Da war noch mehr drin!` : 'Diesmal leider leer ausgegangen.'}</p>` : '';
-      html += `<div class="rsolve"><span class="label" style="color:var(--accent)">Auflösung Etappe ${lr.nr}</span>
-        ${mineLine}
-        <div class="rgrade"><div><span>👑 Volltreffer · ${lr.points} P.</span><b>${full ? esc(full) : 'keiner'}</b></div>
-        ${half ? `<div><span>👍 Guter Ansatz · ${halfPts(lr)} P.</span><b>${esc(half)}</b></div>` : ''}</div>
-        ${sol.explanation ? `<details class="rall"><summary>Lösung & Wertung lesen</summary><p class="small" style="margin:8px 0 0">${esc(sol.explanation)}</p></details>` : ''}
-        ${S.lastAll.length ? `<details class="rall"><summary>Alle ${S.lastAll.length} Antworten lesen</summary>${freeAnswerList(lr, S.lastAll, isAdmin())}</details>` : ''}
-        ${recapHtml(lr) ? `<details class="rall"><summary>Rückblick nach Etappe ${lr.nr}</summary>${recapHtml(lr)}</details>` : ''}</div>`;
-    } else {
-    html += `<div class="rsolve"><span class="label" style="color:var(--accent)">Auflösung Etappe ${lr.nr}</span>
-        <p style="margin:0;font-weight:800;font-size:17px">${esc(right)}</p>
-        <p class="muted small" style="margin:0">${esc(sol.explanation || '')}</p>
-        ${isFree ? `<p style="margin:0;font-size:14px"><b>👑 Volltreffer · ${lr.points} Punkte:</b> ${S.lastRight.length ? esc(S.lastRight.join(' · ')) : 'diesmal keiner.'}</p>
-          ${S.lastHalf.length ? `<p style="margin:0;font-size:14px"><b>👍 Guter Ansatz, Luft nach oben · ${halfPts(lr)} Punkt${halfPts(lr) === 1 ? '' : 'e'}:</b> ${esc(S.lastHalf.join(' · '))}</p>` : ''}
-          ${S.lastAll.length ? `<details class="rall"><summary>Alle ${S.lastAll.length} Antworten lesen</summary>${freeAnswerList(lr, S.lastAll, isAdmin())}</details>` : ''}`
-        : `<p style="margin:0;font-size:14px"><b>${lr.kind === 'schaetzen' ? 'Am nächsten dran' : 'Richtig lagen'}:</b> ${S.lastRight.length ? esc(S.lastRight.join(', ')) : 'niemand. Peinlich.'}</p>`}
-        ${mineLast && !meQuiz ? `<p style="margin:0;font-size:14px;font-weight:700;color:${iWasRight || iHalf ? 'var(--ok)' : 'var(--accent-dark)'}">${isFree ? (iWasRight ? `👑 Volltreffer – ${lr.points} Punkte für dich. Stark!` : iHalf ? `👍 Guter Ansatz – ${halfPts(lr)} Punkt für dich. Da war noch mehr drin!` : 'Diesmal leider leer ausgegangen.') : (iWasRight ? 'Du auch. Stark!' : 'Du leider nicht.')}</p>` : ''}
-        ${recapHtml(lr)}</div>`;
-    }
-  }
-  html += `<button class="btn ghost rlink" data-action="goQuizRank">Zur Rätsel-Rangliste</button></div>`;
+  html += `<button class="btn ghost rlink" data-action="goQuizRank">${lr ? 'Rangliste & Auflösungen' : 'Zur Rätsel-Rangliste'}</button></div>`;
   return html;
 }
 
@@ -811,6 +783,47 @@ function viewArchiv() {
   </div>`;
 }
 
+// Aufgelöstes Rätsel als Archiv-Karte (Ranking-Seite)
+function solvedCard(r) {
+  const sol = S.solutions[r.id]; if (!sol) return '';
+  const ans = (S.doneAnswers || []).filter((a) => a.riddle_id === r.id);
+  const mine = ans.find((a) => a.member_id === S.me.id);
+  const meQuiz = isQuizmaster();
+  const names = (list) => list.map((a) => nick(a.member_id)).join(', ');
+  let grade = '', mineLine = '', right = '';
+  if (r.kind === 'frei') {
+    const full = ans.filter((a) => (sol.winner_ids || []).includes(a.member_id));
+    const half = ans.filter((a) => (sol.half_ids || []).includes(a.member_id));
+    grade = `<div><span>👑 Volltreffer · ${r.points} P.</span><b>${full.length ? esc(names(full)) : 'keiner'}</b></div>
+      ${half.length ? `<div><span>👍 Guter Ansatz · ${halfPts(r)} P.</span><b>${esc(names(half))}</b></div>` : ''}`;
+    if (mine && !meQuiz) {
+      const w = full.includes(mine), h = half.includes(mine);
+      mineLine = `<p class="rme ${w || h ? 'ok' : 'no'}">${w ? `👑 Volltreffer – ${r.points} Punkte für dich.` : h ? `👍 Guter Ansatz – ${halfPts(r)} Punkt für dich.` : 'Diesmal leer ausgegangen.'}</p>`;
+    }
+  } else {
+    let hits;
+    if (r.kind === 'schaetzen') {
+      const v = ans.filter((a) => a.numeric_value !== null);
+      const best = Math.min(...v.map((a) => Math.abs(a.numeric_value - sol.numeric_answer)));
+      hits = v.filter((a) => Math.abs(a.numeric_value - sol.numeric_answer) === best);
+      right = Number(sol.numeric_answer).toLocaleString('de-DE');
+    } else {
+      hits = ans.filter((a) => a.option_index === sol.correct_option);
+      right = (r.options || [])[sol.correct_option] || '';
+    }
+    grade = `<div><span>Lösung</span><b>${esc(right)}</b></div>
+      <div><span>${r.kind === 'schaetzen' ? 'Am nächsten dran' : 'Richtig lagen'} · ${r.points} P.</span><b>${hits.length ? esc(names(hits)) : 'niemand'}</b></div>`;
+    if (mine && !meQuiz) mineLine = `<p class="rme ${hits.includes(mine) ? 'ok' : 'no'}">${hits.includes(mine) ? 'Du lagst richtig.' : 'Du lagst daneben.'}</p>`;
+  }
+  const texts = r.kind === 'frei' ? ans.filter((a) => a.text_value) : [];
+  return `<div class="card rarch"><span class="label" style="color:var(--accent)">Etappe ${r.nr} · ${fmtDate(r.resolve_at)}</span>
+    <p class="rarq">${esc(r.question || '')}</p>
+    ${mineLine}<div class="rgrade">${grade}</div>
+    ${sol.explanation ? `<details class="rall"><summary>Lösung & Wertung lesen</summary><p class="small" style="margin:8px 0 0">${esc(sol.explanation)}</p></details>` : ''}
+    ${texts.length ? `<details class="rall"><summary>Alle ${texts.length} Antworten lesen</summary>${freeAnswerList(r, texts, isAdmin())}</details>` : ''}
+    ${recapHtml(r) ? `<details class="rall"><summary>Rückblick nach Etappe ${r.nr}</summary>${recapHtml(r)}</details>` : ''}</div>`;
+}
+
 function viewQuiz() {
   const resolved = S.riddles.filter((r) => new Date(r.resolve_at).getTime() <= now()).length;
   const cr = currentRiddle();
@@ -830,7 +843,8 @@ function viewQuiz() {
       <p class="muted">Wird nach jeder Auflösung alle 14 Tage aktualisiert. Platz 1 hat auf Mallorca das erste Zimmerwahlrecht, Platz 1–3 bekommen einen Bonus in der Jubiläums-Olympiade.</p>
     </div>
     <div class="card"><div class="list">${rows || '<p class="muted">Noch keine Punkte.</p>'}</div></div>
-    <p class="muted small">${esc(S.members.filter((m) => m.is_quizmaster).map((m) => m.nickname).join(', '))} schreibt die Rätsel und spielt außer Konkurrenz.</p>`;
+    <p class="muted small">${esc(S.members.filter((m) => m.is_quizmaster).map((m) => m.nickname).join(', '))} schreibt die Rätsel und spielt außer Konkurrenz.</p>
+    ${resolved ? `<h3 class="secth">Aufgelöste Etappen</h3>${[...S.riddles].filter((r) => new Date(r.resolve_at).getTime() <= now()).reverse().map(solvedCard).join('')}` : ''}`;
 }
 
 // ---------------------------------------------------------------- Ansichten: Olympiade
