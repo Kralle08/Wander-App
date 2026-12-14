@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 59;
+const APP_VERSION = 60;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -149,8 +149,10 @@ async function loadRiddleExtras() {
   S.riddleCount = cr ? await q(sb.rpc('riddle_answer_count', { rid: cr.id })) : 0;
   S.tipped = cr ? new Set(((await q(sb.rpc('riddle_tipped', { rid: cr.id }))) || []).map((x) => (typeof x === 'string' ? x : x.riddle_tipped))) : new Set();
   S.lastRight = []; S.lastHalf = []; S.lastAll = []; S.freeAnswers = [];
-  if (cr && cr.kind === 'frei' && isAdmin()) {
-    S.freeAnswers = (await q(sb.from('riddle_answers').select('*').eq('riddle_id', cr.id))).filter((a) => a.text_value);
+  S.curAnswers = [];
+  if (cr && isAdmin()) {
+    S.curAnswers = (await q(sb.from('riddle_answers').select('*').eq('riddle_id', cr.id))) || [];
+    S.freeAnswers = S.curAnswers.filter((a) => a.text_value);
   }
   const doneIds = S.riddles.filter((r) => new Date(r.resolve_at).getTime() <= now() && S.solutions[r.id]).map((r) => r.id);
   S.doneAnswers = doneIds.length ? (await q(sb.from('riddle_answers').select('*').in('riddle_id', doneIds))) || [] : [];
@@ -627,7 +629,13 @@ function viewRiddleCard(cr, lr, first) {
     } else if (meQuiz) {
       const sol = S.solutions[cr.id];
       const right = sol ? (cr.kind === 'schaetzen' ? Number(sol.numeric_answer).toLocaleString('de-DE') : (cr.options || [])[sol.correct_option]) : '–';
-      html += `<div class="rstamp">Du bist Rätselmeister und spielst außer Konkurrenz. Lösung: <b>${esc(right)}</b></div>`;
+      const tips = (S.curAnswers || []).map((a) => {
+        const val = cr.kind === 'schaetzen' ? Number(a.numeric_value).toLocaleString('de-DE') : (cr.options || [])[a.option_index] ?? '–';
+        const ok = sol && (cr.kind === 'schaetzen' ? false : a.option_index === sol.correct_option);
+        return `<div class="ranswer ${ok ? 'won' : ''}"><div><b>${esc(nick(a.member_id))}</b><p>${esc(val)}</p></div>${ok ? '<span class="crown on">✓</span>' : ''}</div>`;
+      }).join('');
+      html += `<div class="rstamp">Du bist Rätselmeister und spielst außer Konkurrenz. Lösung: <b>${esc(right)}</b></div>
+        <details class="rall" open><summary>Nur für dich · bisherige Tipps (${(S.curAnswers || []).length})</summary>${tips ? `<div class="ranswers">${tips}</div>` : '<p class="rsmall">Noch keine Tipps.</p>'}</details>`;
     } else if (cr.kind === 'frei') {
       html += `<label class="field" style="color:#fff">Deine Erklärung
         <textarea rows="3" maxlength="300" data-input="freeText" data-riddle="${cr.id}" placeholder="Schreib, was du glaubst – gern auch kreativ">${esc(mine?.text_value ?? '')}</textarea></label>
