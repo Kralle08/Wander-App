@@ -325,3 +325,4 @@ h1, h2, h3 { font-family: Archivo, sans-serif; font-weight: 900; margin: 0; line
 .climb .cpts { font: 700 11px Inter, system-ui, sans-serif; fill: #C2410C; paint-order: stroke; stroke: #F6F3EC; stroke-width: 3px; }
 .climb .ctag { font: 800 10.5px Inter, system-ui, sans-serif; fill: #1E2B24; }
 .climb .cfin { font: 900 10.5px Archivo, Inter, sans-serif; fill: #fff; letter-spacing: .04em; }
+.climb .clane { font: 900 9px Archivo, Inter, sans-serif; fill: #fff; opacity: .9; }
