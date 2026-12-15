@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 61;
+const APP_VERSION = 62;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -87,6 +87,7 @@ async function loadAll() {
     q(sb.from('orga_slots').select('*')),
     q(sb.rpc('riddle_schedule'))
   ]);
+  S.pointsTotal = (await q(sb.rpc('riddle_points_total')).catch(() => 0)) || 22;
   const [polls, pollOptions, pollVotes] = await Promise.all([
     q(sb.from('polls').select('*').order('created_at', { ascending: false })),
     q(sb.from('poll_options').select('*').order('sort').order('id')),
@@ -834,6 +835,54 @@ function solvedCard(r, inline = false) {
     ${recapHtml(r) ? `<details class="rall"><summary>Rückblick nach Etappe ${r.nr}</summary>${recapHtml(r)}</details>` : ''}</div>`;
 }
 
+// Der Aufstieg: jeder Mitspieler als Wanderer auf dem Weg zum Gipfel (Gipfel = alle 20 Etappen richtig)
+const HIKER_COLORS = ['#C2410C', '#2E7D4F', '#1D4ED8', '#7C3AED', '#B45309', '#0E7490', '#BE185D', '#4B5563'];
+function climbSvg() {
+  const lb = S.leaderboard || [];
+  if (!lb.length) return '';
+  const max = Math.max(S.pointsTotal || 22, ...lb.map((r) => r.points));
+  const trail = [[34, 236], [196, 222], [70, 196], [236, 168], [110, 140], [254, 110], [178, 82], [292, 44]];
+  const seg = trail.slice(1).map((p, i) => Math.hypot(p[0] - trail[i][0], p[1] - trail[i][1]));
+  const total = seg.reduce((a, b) => a + b, 0);
+  const at = (f) => {
+    let d = Math.min(1, Math.max(0, f)) * total;
+    for (let i = 0; i < seg.length; i++) {
+      if (d <= seg[i] || i === seg.length - 1) { const t = seg[i] ? Math.min(1, d / seg[i]) : 0; const a = trail[i], b = trail[i + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, b[0] >= a[0] ? 1 : -1]; }
+      d -= seg[i];
+    }
+  };
+  const color = {}; [...lb].sort((a, b) => a.nickname.localeCompare(b.nickname)).forEach((r, i) => { color[r.member_id] = HIKER_COLORS[i % HIKER_COLORS.length]; });
+  const groups = {}; lb.forEach((r) => { (groups[r.points] = groups[r.points] || []).push(r); });
+  const keys = Object.keys(groups).map(Number).sort((a, b) => a - b);
+  const hiker = (x, y, c, dir, me) => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${dir} 1)">
+      ${me ? '<circle cx="0" cy="-9" r="11" fill="#fff" opacity=".7"/>' : ''}
+      <rect x="-5.5" y="-14" width="4.5" height="7" rx="1.5" fill="${c}" opacity=".75"/>
+      <circle cx="0.5" cy="-17" r="2.6" fill="${c}"/>
+      <path d="M0.5 -14.5 L0 -7 M0 -7 L3 0 M0 -7 L-2.5 0 M0.3 -12.5 L4 -9 M4 -9 L5.5 0" stroke="${c}" stroke-width="1.8" stroke-linecap="round" fill="none"/></g>`;
+  let figs = '', labels = '';
+  keys.forEach((pts, gi) => {
+    const g = groups[pts].sort((a, b) => a.nickname.localeCompare(b.nickname));
+    const [x, y, dir] = at(pts / max);
+    g.forEach((r, k) => { figs += hiker(x + (k - (g.length - 1) / 2) * 9 * dir, y, color[r.member_id], dir, r.member_id === S.me?.id); });
+    const above = gi % 2 === 0;
+    const names = g.map((r) => r.nickname).join(', ');
+    labels += `<text x="${x.toFixed(1)}" y="${(above ? y - 24 : y + 13).toFixed(1)}" text-anchor="middle" class="clbl">${esc(names)} · ${pts}</text>`;
+  });
+  return `<svg class="climb" viewBox="0 0 320 250" role="img" aria-label="Der Aufstieg zum Gipfel">
+    <defs><linearGradient id="csky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DCE8E1"/><stop offset="1" stop-color="#F3F1EC"/></linearGradient></defs>
+    <rect width="320" height="250" rx="16" fill="url(#csky)"/>
+    <path d="M0 250 L0 176 L56 150 L104 118 L160 92 L214 62 L292 28 L320 42 L320 250 Z" fill="#9DB3A6"/>
+    <path d="M0 250 L0 226 L90 200 L170 172 L250 142 L320 126 L320 250 Z" fill="#7E998A" opacity=".55"/>
+    <path d="M262 46 L292 30 L310 40 L296 46 L284 42 Z" fill="#fff" opacity=".9"/>
+    <polyline points="${trail.map((p) => p.join(',')).join(' ')}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"/>
+    <line x1="292" y1="44" x2="292" y2="14" stroke="#1E2B24" stroke-width="1.6"/>
+    <path d="M292 14 L314 19 L292 25 Z" fill="#C2410C"/>
+    <text x="286" y="12" text-anchor="end" class="clbl strong">Gipfel · ${max} P.</text>
+    <text x="6" y="244" class="clbl">Start</text>
+    ${figs}${labels}
+  </svg>`;
+}
+
 function viewQuiz() {
   const resolved = S.riddles.filter((r) => new Date(r.resolve_at).getTime() <= now()).length;
   const cr = currentRiddle();
@@ -842,7 +891,7 @@ function viewQuiz() {
     const rank = r.points === lastPts ? lastRank : i + 1; lastPts = r.points; lastRank = rank;
     const tip = cr ? (S.tipped?.has(r.member_id) ? `<span class="tipok">✓ Etappe ${cr.nr} getippt</span>` : `<span class="tipopen">Etappe ${cr.nr} noch offen</span>`) : '';
     const part = resolved ? `${r.answered} von ${resolved} Etappe${resolved === 1 ? '' : 'n'} getippt` : '';
-    const king = rank === 1 && resolved && r.points > 0;
+    const king = rank === 1 && resolved && r.points > 0 && S.leaderboard.filter((x) => x.points === r.points).length === 1;
     const sub = [king ? '👑 Rätselkönig · erstes Zimmerwahlrecht' : '', part].filter(Boolean).join(' · ');
     return `<div class="row"><span class="rank">${rank}</span><div class="grow"><b>${esc(r.nickname)}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}${tip}</div><span class="pts">${r.points}</span></div>`;
   }).join('');
@@ -852,6 +901,7 @@ function viewQuiz() {
       ${(() => { return cr ? `<div class="rmeta"><span>Auflösung Etappe ${cr.nr} in</span><b id="riddleCount" data-target="${esc(cr.resolve_at)}">${shortCount(cr.resolve_at)}</b></div>` : ''; })()}
       <p class="muted">Wird nach jeder Auflösung alle 14 Tage aktualisiert. Platz 1 hat auf Mallorca das erste Zimmerwahlrecht, Platz 1–3 bekommen einen Bonus in der Jubiläums-Olympiade.</p>
     </div>
+    ${resolved ? `<div class="card climbcard"><span class="label" style="color:var(--accent)">Der Aufstieg</span>${climbSvg()}<p class="muted small" style="margin:6px 0 0">Jeder Punkt bringt dich ein Stück höher. Ganz oben: alle Etappen richtig.</p></div>` : ''}
     <div class="card"><div class="list">${rows || '<p class="muted">Noch keine Punkte.</p>'}</div></div>
     <p class="muted small">${esc(S.members.filter((m) => m.is_quizmaster).map((m) => m.nickname).join(', '))} schreibt die Rätsel und spielt außer Konkurrenz.</p>
     ${resolved ? `<h3 class="secth">Aufgelöste Etappen</h3>${[...S.riddles].filter((r) => new Date(r.resolve_at).getTime() <= now()).reverse().map(solvedCard).join('')}` : ''}`;
