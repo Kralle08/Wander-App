@@ -326,3 +326,9 @@ h1, h2, h3 { font-family: Archivo, sans-serif; font-weight: 900; margin: 0; line
 .climb .ctag { font: 800 10.5px Inter, system-ui, sans-serif; fill: #1E2B24; }
 .climb .cfin { font: 900 10.5px Archivo, Inter, sans-serif; fill: #fff; letter-spacing: .04em; }
 .climb .clane { font: 900 9px Archivo, Inter, sans-serif; fill: #fff; opacity: .9; }
+
+.row.kingrow { background: #FEF3C7; border-radius: 12px; margin: 0 -8px; padding-left: 8px; padding-right: 8px; }
+.row.snailrow { background: #F1F5EE; border-radius: 12px; margin: 0 -8px; padding-left: 8px; padding-right: 8px; }
+.row.kingrow .rank, .row.snailrow .rank { font-size: 24px; }
+.kingtxt { color: #B45309; font-weight: 800; font-size: 13px; }
+.snailtxt { color: #4D7C0F; font-weight: 800; font-size: 13px; }

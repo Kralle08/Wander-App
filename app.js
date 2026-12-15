@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 65;
+const APP_VERSION = 66;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -876,7 +876,6 @@ function climbSvg() {
   const order = [...lb].sort((a, b) => a.nickname.localeCompare(b.nickname));
   const color = {}, look = {}; order.forEach((r, i) => { color[r.member_id] = HIKER_COLORS[i % HIKER_COLORS.length]; look[r.member_id] = HIKER_LOOKS[i % HIKER_LOOKS.length]; });
   const top = lb[0].points, bottom = lb[lb.length - 1].points;
-  const soloTop = top > 0 && lb.filter((r) => r.points === top).length === 1;
   const W = 360, H = 330, n = lb.length, rise = 70;
   // Bahnen: hinten schmal, vorne breit (Perspektive); Bahn i=0 ganz hinten
   const hs = lb.map((_, i) => 17 + (n > 1 ? i / (n - 1) : 1) * 13);
@@ -907,8 +906,9 @@ function climbSvg() {
     const x = startX + f * (finish - startX - 6), y = yAt(edges[i] + hs[i] * 0.78, x);
     const me = r.member_id === S.me?.id, last = r.points === bottom && top > bottom;
     figs += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc.toFixed(2)}) rotate(-6)">${hikerFig(color[r.member_id], look[r.member_id], i % 2)}
-      ${soloTop && r.points === top ? '<text x="1" y="-70" text-anchor="middle" font-size="16">👑</text>' : ''}</g>`;
-    const label = `${last ? '🐌 ' : ''}${r.nickname} ${r.points}`;
+      ${top > 0 && r.points === top ? '<text x="1" y="-66" text-anchor="middle" font-size="22">👑</text>' : ''}
+      ${last ? '<text x="-30" y="-2" text-anchor="middle" font-size="26">🐌</text>' : ''}</g>`;
+    const label = `${r.nickname} ${r.points}`;
     const tw = label.length * 6.2 + 16, tx = x + 14 * sc, ty = y - 50 * sc;
     tags += `<g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)})"><rect x="0" y="-10" width="${tw.toFixed(0)}" height="15" rx="7.5" fill="${me ? '#FDE68A' : '#fff'}" opacity=".96"/>
       <circle cx="8" cy="-2.5" r="3.5" fill="${color[r.member_id]}"/><text x="15" y="1" class="ctag">${esc(label)}</text></g>`;
@@ -935,9 +935,12 @@ function viewQuiz() {
     const rank = r.points === lastPts ? lastRank : i + 1; lastPts = r.points; lastRank = rank;
     const tip = cr ? (S.tipped?.has(r.member_id) ? `<span class="tipok">✓ Etappe ${cr.nr} getippt</span>` : `<span class="tipopen">Etappe ${cr.nr} noch offen</span>`) : '';
     const part = resolved ? `${r.answered} von ${resolved} Etappe${resolved === 1 ? '' : 'n'} getippt` : '';
-    const king = rank === 1 && resolved && r.points > 0 && S.leaderboard.filter((x) => x.points === r.points).length === 1;
-    const sub = [king ? '👑 Rätselkönig · erstes Zimmerwahlrecht' : '', part].filter(Boolean).join(' · ');
-    return `<div class="row"><span class="rank">${rank}</span><div class="grow"><b>${esc(r.nickname)}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}${tip}</div><span class="pts">${r.points}</span></div>`;
+    const lead = rank === 1 && resolved && r.points > 0;
+    const shared = lead && S.leaderboard.filter((x) => x.points === r.points).length > 1;
+    const minPts = Math.min(...S.leaderboard.map((x) => x.points));
+    const snail = resolved && r.points === minPts && S.leaderboard.some((x) => x.points > minPts);
+    const sub = [lead ? (shared ? '<span class="kingtxt">Geteilte Spitze</span>' : '<span class="kingtxt">Rätselkönig · erstes Zimmerwahlrecht</span>') : '', snail ? '<span class="snailtxt">Schlusslicht – Gas geben!</span>' : '', part].filter(Boolean).join(' · ');
+    return `<div class="row ${lead ? 'kingrow' : ''} ${snail ? 'snailrow' : ''}"><span class="rank">${lead ? '👑' : snail ? '🐌' : rank}</span><div class="grow"><b>${esc(r.nickname)}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}${tip}</div><span class="pts">${r.points}</span></div>`;
   }).join('');
   return `
     <div class="card dark"><span class="label">Wer weiß denn sowas? · Der Rätselsteig</span>
