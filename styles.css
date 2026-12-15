@@ -321,5 +321,5 @@ h1, h2, h3 { font-family: Archivo, sans-serif; font-weight: 900; margin: 0; line
 .riddle .rall summary { color: #fff; }
 
 .climb { width: 100%; height: auto; display: block; margin-top: 8px; }
-.climb .clbl { font: 700 9.5px Inter, system-ui, sans-serif; fill: #1E2B24; paint-order: stroke; stroke: #F3F1EC; stroke-width: 3px; stroke-linejoin: round; }
-.climb .clbl.strong { font-weight: 800; }
+.climb .cname { font: 800 12px Inter, system-ui, sans-serif; fill: #1E2B24; paint-order: stroke; stroke: #F6F3EC; stroke-width: 3px; stroke-linejoin: round; }
+.climb .cpts { font: 700 11px Inter, system-ui, sans-serif; fill: #C2410C; paint-order: stroke; stroke: #F6F3EC; stroke-width: 3px; }
