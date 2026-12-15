@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 60;
+const APP_VERSION = 61;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -621,7 +621,7 @@ function viewRiddleCard(cr, lr, first) {
     const mine = S.myAnswers[cr.id];
     html += `<p class="rbrand">Wer weiß denn sowas?</p>
       <div class="riddle-top"><span class="label">Der Rätselsteig · Etappe ${cr.nr} von ${S.riddles.length}</span>
-      <span class="rchip">${cr.kind === 'schaetzen' ? 'Schätzfrage · ' + cr.points + ' Punkte' : cr.kind === 'frei' ? 'Freie Antwort · ' + cr.points + ' Punkte' : cr.kind === 'mallorca' ? 'Mallorca' : 'Aus dem Archiv'}</span></div>
+      <span class="rchip">${{ schaetzen: 'Schätzfrage', frei: 'Freie Antwort', mallorca: 'Mallorca' }[cr.kind] || 'Aus dem Archiv'} · ${cr.points} ${cr.points === 1 ? 'Punkt' : 'Punkte'}</span></div>
       <p class="rq">${esc(cr.question)}</p>`;
     if (meQuiz && cr.kind === 'frei') {
       html += `<div class="rstamp">Du bist Rätselmeister und bewertest die Antworten: 👑 Volltreffer = ${cr.points} Punkte, 👍 guter Ansatz = ${halfPts(cr)} Punkt${halfPts(cr) === 1 ? '' : 'e'}. Nochmal tippen nimmt es zurück.</div>
