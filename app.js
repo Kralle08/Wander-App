@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 63;
+const APP_VERSION = 64;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -835,20 +835,22 @@ function solvedCard(r, inline = false) {
     ${recapHtml(r) ? `<details class="rall"><summary>Rückblick nach Etappe ${r.nr}</summary>${recapHtml(r)}</details>` : ''}</div>`;
 }
 
-// Der Aufstieg: jeder Mitspieler bekommt seine eigene Spur zum Gipfel (Gipfel = alle Etappen richtig)
-const HIKER_COLORS = ['#C2410C', '#2E7D4F', '#1D4ED8', '#7C3AED', '#B45309', '#0E7490', '#BE185D', '#4B5563'];
-function hikerFig(c, me) {
-  // Comic-Wanderer, ca. 44 px hoch, Füße bei (0,0)
-  return `${me ? '<ellipse cx="0" cy="-20" rx="20" ry="25" fill="#FDE68A" opacity=".55"/>' : ''}
-    <ellipse cx="0" cy="1" rx="13" ry="2.6" fill="#000" opacity=".12"/>
-    <rect x="-13" y="-30" width="10" height="15" rx="3.5" fill="${c}" opacity=".55"/>
-    <path d="M-2 -16 L-7 0 M2 -16 L7 -1" stroke="#1E2B24" stroke-width="3.2" stroke-linecap="round"/>
-    <rect x="-6" y="-31" width="12" height="17" rx="5" fill="${c}"/>
-    <path d="M5 -26 L12 -19 L14 0" stroke="#7A5230" stroke-width="2" stroke-linecap="round" fill="none"/>
-    <circle cx="0" cy="-38" r="8.5" fill="#F6D3B3"/>
-    <path d="M-9.5 -40 Q0 -52 9.5 -40 Z" fill="${c}"/><rect x="-11" y="-41.5" width="22" height="3" rx="1.5" fill="${c}"/>
-    <circle cx="3" cy="-37" r="1.3" fill="#1E2B24"/><circle cx="7" cy="-37" r="1.3" fill="#1E2B24"/>
-    <path d="M3 -33 Q5.5 -31 8 -33" stroke="#1E2B24" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
+// Der Aufstieg: Wanderer auf einer ansteigenden Laufbahn, jeder in seiner Bahn, Ziel = Gipfel (alle Etappen richtig)
+const HIKER_COLORS = ['#E4572E', '#2E7D4F', '#2563EB', '#7C3AED', '#D97706', '#0E7490', '#DB2777', '#4B5563'];
+function hikerFig(c, step) {
+  // Seitenansicht nach rechts, Füße bei (0,0), ca. 50 px hoch
+  const a = step ? 1 : -1;
+  return `<ellipse cx="0" cy="1" rx="14" ry="3" fill="#7A3B1E" opacity=".25"/>
+    <path d="M-1 -22 L${-8 * a} -11 L${-10 * a} 0" stroke="#33415C" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M1 -22 L${7 * a} -11 L${9 * a} 0" stroke="#3F4D6B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M${-12 * a} 0 h5 M${7 * a} 0 h5" stroke="#5B3A22" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="-13" y="-41" width="10" height="16" rx="3" fill="#8B5E34"/>
+    <rect x="-6" y="-42" width="13" height="22" rx="5" fill="${c}"/>
+    <path d="M4 -36 L13 -27" stroke="#F2C9A5" stroke-width="4" stroke-linecap="round"/>
+    <path d="M14 -33 L17 0" stroke="#6B4423" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="1.5" cy="-49" r="7" fill="#F2C9A5"/>
+    <path d="M-6.5 -51 Q1.5 -60 9.5 -51 Z" fill="${c}"/><rect x="-7" y="-52.5" width="19" height="3" rx="1.5" fill="${c}"/>
+    <circle cx="5" cy="-48.5" r="1.1" fill="#1E2B24"/>`;
 }
 function climbSvg() {
   const lb = [...(S.leaderboard || [])].sort((a, b) => b.points - a.points || a.nickname.localeCompare(b.nickname));
@@ -857,31 +859,43 @@ function climbSvg() {
   const color = {}; [...lb].sort((a, b) => a.nickname.localeCompare(b.nickname)).forEach((r, i) => { color[r.member_id] = HIKER_COLORS[i % HIKER_COLORS.length]; });
   const top = lb[0].points, bottom = lb[lb.length - 1].points;
   const soloTop = top > 0 && lb.filter((r) => r.points === top).length === 1;
-  const lane = 62, x0 = 46, x1 = 268, h = lb.length * lane + 34;
-  let rows = '';
+  const W = 360, n = lb.length, lh = 25, rise = 105, H = 330, yFront = H - 12;
+  const yAt = (laneBottom, x) => laneBottom - (x / W) * rise;          // Weg steigt steil nach rechts an
+  const bot = (i) => yFront - (n - 1 - i) * lh;
+  const finish = 296, sx = 30, back = bot(0) - lh;
+  // Berg + Wanderweg
+  let path = `<path d="M0 ${yAt(back, 0) - 18} L${W} ${yAt(back, W) - 18} L${W} ${H} L0 ${H} Z" fill="#7FA98C"/>
+    <path d="M0 ${yAt(back, 0)} L${W} ${yAt(back, W)} L${W} ${yAt(yFront, W)} L0 ${yAt(yFront, 0)} Z" fill="#E6CFA0"/>`;
+  for (let i = 0; i < n - 1; i++) path += `<line x1="0" y1="${yAt(bot(i), 0)}" x2="${W}" y2="${yAt(bot(i), W)}" stroke="#C9AD78" stroke-width="1.4" stroke-dasharray="6 6"/>`;
+  path += [[60, 0.35], [140, 0.8], [210, 0.2], [250, 0.65], [110, 0.15]].map(([x, t]) => { const yb = back + t * (yFront - back); const y = yAt(yb, x); return `<ellipse cx="${x}" cy="${y}" rx="5" ry="3" fill="#B9A27A"/>`; }).join('');
+  path += `<line x1="${finish}" y1="${yAt(back, finish)}" x2="${finish}" y2="${yAt(yFront, finish)}" stroke="#fff" stroke-width="3" stroke-dasharray="5 4"/>`;
+  let figs = '', tags = '';
   lb.forEach((r, i) => {
-    const y = 34 + i * lane + 50;               // Bodenlinie links
-    const rise = 16;                            // Spur steigt nach rechts an
     const f = Math.min(1, r.points / max);
-    const x = x0 + f * (x1 - x0), gy = y - f * rise;
+    const x = sx + f * (finish - sx - 10), y = yAt(bot(i), x) - 6;
+    const me = r.member_id === S.me?.id;
     const last = r.points === bottom && top > bottom;
-    rows += `<path d="M${x0 - 30} ${y} L${x1 + 8} ${y - rise}" stroke="#B8C9BE" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 9"/>
-      <g transform="translate(${x.toFixed(1)} ${gy.toFixed(1)})">${hikerFig(color[r.member_id], r.member_id === S.me?.id)}
-        ${soloTop && r.points === top ? '<text x="0" y="-50" text-anchor="middle" font-size="15">👑</text>' : ''}
-        ${last ? '<text x="-24" y="-2" text-anchor="middle" font-size="15">🐌</text>' : ''}</g>
-      <text x="${(x + 18).toFixed(1)}" y="${(gy - 30).toFixed(1)}" class="cname">${esc(r.nickname)}</text>
-      <text x="${(x + 18).toFixed(1)}" y="${(gy - 16).toFixed(1)}" class="cpts">${r.points} P.</text>`;
+    figs += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(-Math.atan(rise / W) * 180 / Math.PI * 0.35).toFixed(1)})">${hikerFig(color[r.member_id], i % 2)}
+      ${soloTop && r.points === top ? '<text x="1.5" y="-58" text-anchor="middle" font-size="13">👑</text>' : ''}</g>`;
+    const label = `${last ? '🐌 ' : ''}${r.nickname} · ${r.points}`;
+    const tw = label.length * 6.3 + 12, tx = x + 22, ty = y - 30;
+    tags += `<g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)})"><rect x="0" y="-11" width="${tw.toFixed(0)}" height="15" rx="7.5" fill="${me ? '#FDE68A' : '#fff'}" stroke="${color[r.member_id]}" stroke-width="1.5"/>
+      <text x="${(tw / 2).toFixed(1)}" y="0" text-anchor="middle" class="ctag">${esc(label)}</text></g>`;
   });
-  return `<svg class="climb" viewBox="0 0 330 ${h}" role="img" aria-label="Der Aufstieg zum Gipfel">
-    <defs><linearGradient id="csky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4EEE8"/><stop offset="1" stop-color="#F6F3EC"/></linearGradient></defs>
-    <rect width="330" height="${h}" rx="16" fill="url(#csky)"/>
-    <path d="M150 ${h} L250 40 L290 70 L330 30 L330 ${h} Z" fill="#C9D8CF" opacity=".7"/>
-    <path d="M238 58 L250 40 L262 56 Z" fill="#fff"/>
-    <text x="16" y="24" class="cname">🥾 Start</text>
-    <text x="314" y="24" text-anchor="end" class="cname">Gipfel 🍺 ${max} P.</text>
-    <line x1="${x1 + 30}" y1="34" x2="${x1 + 30}" y2="${h - 8}" stroke="#C2410C" stroke-width="2" stroke-dasharray="4 4"/>
-    <text x="${x1 + 34}" y="${h - 12}" font-size="16">🏁</text>
-    ${rows}
+  const fy = yAt(back, finish);
+  return `<svg class="climb" viewBox="0 0 ${W} ${H}" role="img" aria-label="Der Aufstieg zum Gipfel">
+    <defs><linearGradient id="csky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A9D4F2"/><stop offset="1" stop-color="#E3F1FA"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" rx="16" fill="url(#csky)"/>
+    <g fill="#fff" opacity=".95"><path d="M24 50 q8 -14 22 -8 q10 -10 22 0 q12 -2 12 8 z"/><path d="M120 30 q6 -10 16 -6 q8 -8 18 0 q10 0 10 6 z"/></g>
+    <path d="M0 190 L60 150 L110 165 L170 105 L220 125 L300 52 L340 84 L360 76 L360 ${H} L0 ${H} Z" fill="#A9C6B4"/>
+    <path d="M290 61 L300 52 L310 61 L301 58 Z M160 114 L170 105 L180 114 L171 111 Z" fill="#fff"/>
+    ${path}
+    <line x1="${finish - 6}" y1="${fy - 2}" x2="${finish - 6}" y2="${fy - 62}" stroke="#fff" stroke-width="3"/>
+    <line x1="${finish + 46}" y1="${fy - 22}" x2="${finish + 46}" y2="${fy - 82}" stroke="#fff" stroke-width="3"/>
+    <path d="M${finish - 6} ${fy - 62} L${finish + 46} ${fy - 82} L${finish + 46} ${fy - 62} L${finish - 6} ${fy - 42} Z" fill="#D63B2F"/>
+    <text x="${finish + 20}" y="${fy - 57}" text-anchor="middle" class="cfin" font-size="10.5" transform="rotate(-21 ${finish + 20} ${fy - 60})">GIPFEL 🍺</text>
+    <text x="12" y="20" class="ctag">Gipfel = ${max} Punkte · alle Etappen richtig</text>
+    ${figs}${tags}
   </svg>`;
 }
 
