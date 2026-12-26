@@ -332,3 +332,17 @@ h1, h2, h3 { font-family: Archivo, sans-serif; font-weight: 900; margin: 0; line
 .row.kingrow .rank, .row.snailrow .rank { font-size: 24px; }
 .kingtxt { color: #B45309; font-weight: 800; font-size: 13px; }
 .snailtxt { color: #4D7C0F; font-weight: 800; font-size: 13px; }
+
+.rvcard .rvphotos { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 10px -4px 4px; padding: 0 4px 4px; }
+.rvcard .rvphotos button { flex: 0 0 82%; border: 0; padding: 0; background: none; scroll-snap-align: start; }
+.rvcard .rvphotos button:first-child { flex-basis: 100%; }
+.rvcard .rvphotos img { width: 100%; height: 200px; object-fit: cover; border-radius: 14px; display: block; }
+.rvbody { white-space: pre-line; margin: 8px 0 10px; line-height: 1.5; }
+.btnrow { display: flex; flex-direction: column; gap: 8px; margin: -4px 0 14px; }
+.rvedphotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 10px; }
+.rvedphotos .ph { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #e5e7eb; }
+.rvedphotos img { width: 100%; height: 100%; object-fit: cover; }
+.rvedphotos .phdel, .rvedphotos .phleft { position: absolute; top: 4px; width: 26px; height: 26px; border-radius: 13px; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 16px; line-height: 26px; }
+.rvedphotos .phdel { right: 4px; } .rvedphotos .phleft { left: 4px; }
+.uplbtn { display: block; text-align: center; cursor: pointer; }
+textarea { width: 100%; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #d6d3cc); resize: vertical; box-sizing: border-box; }

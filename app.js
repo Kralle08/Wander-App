@@ -69,7 +69,7 @@ async function q(promise) {
 }
 
 // Wird bei jeder Veröffentlichung erhöht (gleiche Zahl wie der Cache im Service Worker)
-const APP_VERSION = 66;
+const APP_VERSION = 67;
 
 // ---------------------------------------------------------------- Laden
 async function loadAll() {
@@ -177,7 +177,7 @@ async function loadRiddleExtras() {
 }
 
 async function refreshPhotoUrls() {
-  const paths = S.photos.map((p) => p.storage_path).filter((p) => !S.photoUrls[p]);
+  const paths = [...S.photos.map((p) => p.storage_path), ...Object.values(S.revealContents || {}).flatMap((c) => c.images || [])].filter((p) => !S.photoUrls[p]);
   if (!paths.length) return;
   const { data, error } = await sb.storage.from('tour-photos').createSignedUrls(paths, 60 * 60 * 6);
   if (error) { console.error(error); return; }
@@ -556,11 +556,8 @@ function viewStart() {
       </div>
     `}
 
-    ${rv.latest && S.revealContents[rv.latest.id] ? `
-      <div class="card"><span class="label">Zuletzt enthüllt</span>
-        <p class="title">${esc(S.revealContents[rv.latest.id].title || rv.latest.teaser)}</p>
-        <p class="muted" style="white-space:pre-line">${esc(S.revealContents[rv.latest.id].body || '')}</p>
-      </div>` : ''}
+    ${rv.latest && S.revealContents[rv.latest.id] ? revealCard(rv.latest, 'Zuletzt enthüllt') : ''}
+    ${knownReveals().length > 1 || isAdmin() ? `<div class="btnrow">${knownReveals().length > 1 ? `<button class="btn ghost" data-action="open" data-overlay="known">Was wir schon wissen (${knownReveals().length})</button>` : ''}${isAdmin() ? `<button class="btn ghost" data-action="open" data-overlay="revedit">Enthüllungen bearbeiten</button>` : ''}</div>` : ''}
 
     <div class="card">
       <span class="label">Teilnahme ${TOUR_YEAR}</span>
@@ -1101,6 +1098,75 @@ function pollLabel(t) {
   return rest.length ? `<b class="phead">${esc(head)}</b><span class="pmore">${esc(rest.join('\n'))}</span>` : esc(head);
 }
 
+// ---------------------------------------------------------------- Enthüllungen
+function knownReveals() {
+  return S.reveals.filter((r) => !r.is_joke && new Date(r.reveal_at).getTime() <= now() && S.revealContents[r.id]).reverse();
+}
+function revealCard(r, label) {
+  const c = S.revealContents[r.id] || {};
+  const imgs = (c.images || []).filter((p) => S.photoUrls[p]);
+  return `<div class="card rvcard"><span class="label">${esc(label || `Enthüllt am ${fmtDate(r.reveal_at)}`)}</span>
+    <p class="title">${esc(c.title || r.teaser)}</p>
+    ${imgs.length ? `<div class="rvphotos">${imgs.map((p) => `<button data-action="lightbox" data-path="${esc(p)}" aria-label="Foto vergrößern"><img src="${esc(S.photoUrls[p])}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
+    ${c.body ? `<p class="rvbody">${esc(c.body)}</p>` : ''}
+    ${c.link_url ? `<a class="btn ghost" href="${esc(c.link_url)}" target="_blank" rel="noopener">${esc(c.link_label || 'Mehr ansehen')} ↗</a>` : ''}
+  </div>`;
+}
+function viewKnown() {
+  const known = knownReveals();
+  const next = S.reveals.filter((r) => new Date(r.reveal_at).getTime() > now());
+  return overlayShell('Was wir schon wissen', `
+    <h2 style="font-size:28px">Was wir schon wissen</h2>
+    <p class="muted">Alles, was bisher enthüllt wurde – Stück für Stück ergibt sich das Bild unserer Tour.</p>
+    ${known.map((r) => revealCard(r)).join('') || '<p class="muted">Noch nichts enthüllt.</p>'}
+    ${next.length ? `<div class="card"><span class="label">Noch geheim</span><div class="list">${next.map((r) => `<div class="row"><div class="grow"><b>${esc(r.is_joke ? '???' : r.teaser)}</b><span class="muted small">${fmtDateTime(r.reveal_at)}</span></div><span>🔒</span></div>`).join('')}</div></div>` : ''}`);
+}
+function viewRevEdit() {
+  const E = S.revEdit;
+  if (E) {
+    const r = S.reveals.find((x) => x.id === E.id);
+    const imgs = E.images || [];
+    return overlayShell('Enthüllung bearbeiten', `
+      <button class="btn ghost" data-action="revBack">← Alle Enthüllungen</button>
+      <h2 style="font-size:24px">${esc(r.teaser)}</h2>
+      <p class="muted small">Wird enthüllt am ${fmtDateTime(r.reveal_at)}. Bis dahin sieht das nur du.</p>
+      <label class="field">Überschrift<input type="text" maxlength="120" data-input="revTitle" value="${esc(E.title)}" placeholder="z. B. Villa … in …"></label>
+      <label class="field">Text<textarea rows="9" maxlength="2000" data-input="revBody" placeholder="Was die Jungs erfahren sollen …">${esc(E.body)}</textarea></label>
+      <label class="field">Link (optional)<input type="url" data-input="revLink" value="${esc(E.link_url)}" placeholder="https://…"></label>
+      <label class="field">Beschriftung des Links<input type="text" maxlength="40" data-input="revLinkLabel" value="${esc(E.link_label)}" placeholder="z. B. Unterkunft ansehen"></label>
+      <span class="label" style="margin-top:8px">Fotos (${imgs.length})</span>
+      <div class="rvedphotos">${imgs.map((p, i) => `<div class="ph">${S.photoUrls[p] ? `<img src="${esc(S.photoUrls[p])}" alt="">` : '<div class="phph"></div>'}<button class="phdel" data-action="revPhotoDel" data-i="${i}" aria-label="Foto entfernen">×</button>${i > 0 ? `<button class="phleft" data-action="revPhotoLeft" data-i="${i}" aria-label="Nach vorne">‹</button>` : ''}</div>`).join('')}</div>
+      <label class="btn ghost uplbtn">${S.uploading || '+ Fotos hinzufügen'}<input type="file" accept="image/*" multiple data-revupload="${r.id}" hidden></label>
+      <p class="muted small">Das erste Foto ist das große Titelbild. Mit ‹ rückt ein Foto nach vorne.</p>
+      <button class="btn" data-action="revSave" ${E.busy ? 'disabled' : ''}>Speichern</button>
+      <span class="label" style="margin-top:14px">Vorschau</span>
+      ${(() => { const keep = S.revealContents[r.id]; S.revealContents[r.id] = { ...E }; const html = revealCard(r, 'So sehen es die Jungs'); if (keep) S.revealContents[r.id] = keep; else delete S.revealContents[r.id]; return html; })()}`);
+  }
+  return overlayShell('Enthüllungen bearbeiten', `
+    <h2 style="font-size:28px">Enthüllungen</h2>
+    <p class="muted">Inhalte erscheinen automatisch zum Termin, mit Push an alle. Vorher sieht sie nur du.</p>
+    <div class="card"><div class="list">${S.reveals.map((r) => { const c = S.revealContents[r.id]; const done = new Date(r.reveal_at).getTime() <= now();
+      return `<div class="row"><div class="grow"><b>${esc(r.teaser)}${r.is_joke ? ' · Aprilscherz' : ''}</b><span class="muted small">${fmtDateTime(r.reveal_at)} · ${c ? `${(c.images || []).length} Fotos` : '<b style="color:var(--accent)">Inhalt fehlt</b>'}${done ? ' · enthüllt' : ''}</span></div><button class="btn ghost small" data-action="revEdit" data-id="${r.id}">Bearbeiten</button></div>`; }).join('')}</div></div>`);
+}
+async function revUpload(el) {
+  const id = Number(el.dataset.revupload), files = [...el.files];
+  const E = S.revEdit; if (!E || E.id !== id) return;
+  for (let i = 0; i < files.length; i++) {
+    S.uploading = `Lade hoch … ${i + 1} von ${files.length}`; render();
+    try {
+      const blob = await resizeImage(files[i]);
+      const path = `reveals/${id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const up = await sb.storage.from('tour-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (up.error) throw up.error;
+      E.images = [...(E.images || []), path];
+    } catch (e) { console.error(e); toast('Ein Foto ging nicht: ' + (e.message || e)); }
+  }
+  const { data } = await sb.storage.from('tour-photos').createSignedUrls(E.images.filter((p) => !S.photoUrls[p]), 60 * 60 * 6);
+  (data || []).forEach((d) => { if (d.signedUrl) S.photoUrls[d.path] = d.signedUrl; });
+  S.uploading = ''; render();
+  toast('Fotos hinzugefügt – Speichern nicht vergessen.');
+}
+
 function viewPolls() {
   const F = S.pollForm;
   const open = openPolls(), done = S.polls.filter((p) => !pollIsOpen(p));
@@ -1235,6 +1301,8 @@ function render() {
   else if (S.overlay === 'teil') ov = viewTeil();
   else if (S.overlay === 'kasse') ov = viewKasse();
   else if (S.overlay === 'polls') ov = viewPolls();
+  else if (S.overlay === 'known') ov = viewKnown();
+  else if (S.overlay === 'revedit') ov = viewRevEdit();
   else if (S.overlay && S.overlay.year) ov = viewYear(S.overlay.year);
   else if (S.overlay && S.overlay.stage) ov = viewStage(S.overlay.stage);
   if (S.lightbox) ov += `<div class="lightbox" data-action="closeLightbox"><img src="${esc(S.lightbox)}" alt="Foto"><button class="close" aria-label="Schließen">×</button></div>`;
@@ -1253,10 +1321,22 @@ const actions = {
   backToEmail() { S.login.step = 'email'; S.login.code = ''; S.login.error = ''; render(); },
   async logout() { await sb.auth.signOut(); S.session = null; S.me = null; render(); },
   reload() { location.reload(); },
+  revEdit(el) { const id = Number(el.dataset.id); const c = S.revealContents[id] || {}; S.revEdit = { id, title: c.title || '', body: c.body || '', link_url: c.link_url || '', link_label: c.link_label || '', images: [...(c.images || [])] }; render(); },
+  revBack() { S.revEdit = null; render(); },
+  revPhotoDel(el) { S.revEdit.images.splice(Number(el.dataset.i), 1); render(); },
+  revPhotoLeft(el) { const i = Number(el.dataset.i), a = S.revEdit.images; [a[i - 1], a[i]] = [a[i], a[i - 1]]; render(); },
+  async revSave() {
+    const E = S.revEdit; E.busy = true; render();
+    const row = { reveal_id: E.id, title: E.title.trim(), body: E.body.trim(), link_url: E.link_url.trim() || null, link_label: E.link_label.trim() || null, images: E.images };
+    const saved = await q(sb.from('reveal_contents').upsert(row, { onConflict: 'reveal_id' }).select().single());
+    E.busy = false;
+    if (saved) { S.revealContents[E.id] = saved; if (S._orig) S._orig.revealContents[E.id] = saved; toast('Gespeichert.'); }
+    render();
+  },
   tab(el) { S.tab = el.dataset.tab; S.overlay = null; window.scrollTo(0, 0); render(); logEvent('view', S.tab); },
   seg(el) { S.rankSeg = el.dataset.seg; render(); },
   goQuizRank() { S.tab = 'ranking'; S.rankSeg = 'quiz'; S.overlay = null; window.scrollTo(0, 0); render(); },
-  open(el) { S.overlay = el.dataset.overlay; S.kasse.forIds = null; render(); logEvent('view', S.overlay); },
+  open(el) { S.revEdit = null; S.overlay = el.dataset.overlay; S.kasse.forIds = null; render(); logEvent('view', S.overlay); },
   openYear(el) { S.overlay = { year: Number(el.dataset.year) }; render(); logEvent('view', 'year'); },
   close() { S.overlay = null; render(); },
   previewOn() { S.preview = true; S.overlay = null; applyPreview(); window.scrollTo(0, 0); render(); toast('Vorschau aktiv: Du siehst die App wie ein normales Mitglied.'); },
@@ -1514,6 +1594,10 @@ async function setRsvp(memberId, status) {
 // Eingaben ohne Neuaufbau speichern (sonst springt der Cursor)
 const inputs = {
   loginEmail: (v) => { S.login.email = v; },
+  revTitle: (v) => { S.revEdit.title = v; },
+  revBody: (v) => { S.revEdit.body = v; },
+  revLink: (v) => { S.revEdit.link_url = v; },
+  revLinkLabel: (v) => { S.revEdit.link_label = v; },
   loginCode: (v) => { S.login.code = v; },
   guestName: (v) => { S.guestName = v; },
   pollQ: (v) => { S.pollForm.q = v; },
@@ -1530,7 +1614,7 @@ app.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const fn = actions[el.dataset.action];
-  const WRITES = ['vote', 'pollCreate', 'pollClose', 'pollDel', 'rsvp', 'cycleRsvp', 'answer', 'saveEstimate', 'saveFree', 'crown', 'resolveNow', 'slotAdd', 'slotDel', 'pack', 'kSave', 'kDel', 'saveEmail', 'addGuest'];
+  const WRITES = ['revSave', 'vote', 'pollCreate', 'pollClose', 'pollDel', 'rsvp', 'cycleRsvp', 'answer', 'saveEstimate', 'saveFree', 'crown', 'resolveNow', 'slotAdd', 'slotDel', 'pack', 'kSave', 'kDel', 'saveEmail', 'addGuest'];
   if (S.preview && WRITES.includes(el.dataset.action)) { ev.preventDefault(); toast('In der Vorschau wird nichts gespeichert.'); return; }
   if (fn) { ev.preventDefault(); Promise.resolve(fn(el)).catch((e) => console.error(e)); }
 });
@@ -1567,6 +1651,8 @@ function photoDate(file, tourId, year) {
 }
 
 app.addEventListener('change', async (ev) => {
+  const rv = ev.target.closest('[data-revupload]');
+  if (rv && rv.files?.length) { if (S.preview) { rv.value = ''; toast('In der Vorschau wird nichts gespeichert.'); return; } await revUpload(rv); return; }
   const el = ev.target.closest('[data-upload]');
   if (!el || !el.files?.length) return;
   if (S.preview) { el.value = ''; toast('In der Vorschau wird nichts gespeichert.'); return; }
