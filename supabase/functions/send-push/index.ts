@@ -87,9 +87,13 @@ Deno.serve(async (req) => {
   const h25 = new Date(now.getTime() - 25 * 3600e3).toISOString();
   const { data: day1 } = await db.from('riddles').select('id,nr,resolve_at').lte('publish_at', h23).gt('publish_at', h25).gt('resolve_at', now.toISOString());
   for (const r of day1 || []) {
-    const { count: tips } = await db.from('riddle_answers').select('member_id', { count: 'exact', head: true }).eq('riddle_id', r.id);
-    const msg = tips
-      ? { title: 'Die ersten haben schon getippt 👀', body: 'Du noch nicht – wo bleibst du? Zieh schnell nach!' }
+    const { data: tAns } = await db.from('riddle_answers').select('member_id').eq('riddle_id', r.id);
+    const { data: tMem } = await db.from('members').select('id,nickname,is_quizmaster,is_guest');
+    const tIds = new Set((tAns || []).map((a) => a.member_id));
+    const tNames = (tMem || []).filter((m) => tIds.has(m.id) && !m.is_quizmaster && !m.is_guest).map((m) => m.nickname).sort();
+    const who = tNames.length === 1 ? `${tNames[0]} hat's` : tNames.length ? `${tNames.slice(0, -1).join(', ')} und ${tNames[tNames.length - 1]} haben's` : '';
+    const msg = tNames.length
+      ? { title: 'Rätsel zu schwer? 😏', body: `${who} schon geknackt. Auf geht's – jetzt bist du dran!` }
       : { title: 'Rätselkönig werden? 👑', body: `Ohne Tipp keine Krone. Etappe ${r.nr} läuft noch bis morgen 20 Uhr.` };
     await remind('remind1', r, { ...msg, url: './', tag: 'remind1-' + r.id });
   }
